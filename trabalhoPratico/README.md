@@ -434,7 +434,7 @@ limitações do próprio trabalho.
 ```
 javac --release 17 -encoding UTF-8 -d out\main src\main\java\supercompras\*.java
 javac --release 17 -encoding UTF-8 -d out\test -cp "out\main;libs\*" src\test\java\supercompras\*.java
-java -ea -cp "out\main;out\test;libs\*" org.junit.runner.JUnitCore supercompras.ContratoApiTest
+java -ea -cp "out\main;out\test;libs\*" org.junit.runner.JUnitCore supercompras.ContratoApiTest supercompras.SistemaComprasRN05Test supercompras.SistemaComprasRN06Test
 ```
 
 Você pode usar Maven ou Gradle, se preferir, **desde que** mantenha
