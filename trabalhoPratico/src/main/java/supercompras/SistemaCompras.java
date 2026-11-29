@@ -41,47 +41,14 @@ public class SistemaCompras {
         double melhorTotal = 999999999;
         Map<String, BigDecimal> melhorPrecos = null;
         BigDecimal freteLote = null;
-        cotacoes:
         for (Mercado m : mercados) {
-            double total = 0;
-            Map<String, BigDecimal> precos = new HashMap<>();
-            String nome;
-            BigDecimal frete;
-            try {
-                nome = m.nome();
-                if (nome == null || nome.isBlank()) {
-                    LOGGER.warning("Cotação desqualificada por nome de mercado inválido.");
-                    continue;
-                }
-                Map<String, BigDecimal> precosRecebidos = m.cotarPrecosUnitarios(lote);
-                if (precosRecebidos == null) {
-                    LOGGER.warning("Cotação desqualificada por mapa de preços nulo.");
-                    continue;
-                }
-                for (String sku : lote.keySet()) {
-                    BigDecimal p = precosRecebidos.get(sku);
-                    if (p == null || p.compareTo(PRECO_MINIMO) < 0) {
-                        LOGGER.warning("Cotação desqualificada por item do lote sem preço válido.");
-                        continue cotacoes;
-                    }
-                    precos.put(sku, p);
-                    total += p.doubleValue() * lote.get(sku);
-                }
-                frete = m.frete(lote);
-                if (frete == null || frete.signum() < 0) {
-                    LOGGER.warning("Cotação desqualificada por frete inválido.");
-                    continue;
-                }
-            } catch (MercadoIndisponivelException | RuntimeException e) {
-                LOGGER.warning("Cotação desqualificada por falha na consulta ao mercado.");
-                continue;
-            }
-            if (total < melhorTotal) {
-                melhorTotal = total;
+            Cotacao cotacao = cotarMercado(m, lote);
+            if (cotacao != null && cotacao.totalItens() < melhorTotal) {
+                melhorTotal = cotacao.totalItens();
                 vencedor = m;
-                nomeVencedor = nome;
-                melhorPrecos = Map.copyOf(precos);
-                freteLote = frete;
+                nomeVencedor = cotacao.nome();
+                melhorPrecos = cotacao.precos();
+                freteLote = cotacao.frete();
             }
         }
         // compra
@@ -140,4 +107,41 @@ public class SistemaCompras {
         }
         return Map.copyOf(quantidadesPorSku);
     }
+
+    private Cotacao cotarMercado(Mercado mercado, Map<String, Integer> lote) {
+        try {
+            String nome = mercado.nome();
+            if (nome == null || nome.isBlank()) {
+                LOGGER.warning("Cotação desqualificada por nome de mercado inválido.");
+                return null;
+            }
+            Map<String, BigDecimal> precosRecebidos = mercado.cotarPrecosUnitarios(lote);
+            if (precosRecebidos == null) {
+                LOGGER.warning("Cotação desqualificada por mapa de preços nulo.");
+                return null;
+            }
+            Map<String, BigDecimal> precos = new HashMap<>();
+            double totalItens = 0;
+            for (String sku : lote.keySet()) {
+                BigDecimal preco = precosRecebidos.get(sku);
+                if (preco == null || preco.compareTo(PRECO_MINIMO) < 0) {
+                    LOGGER.warning("Cotação desqualificada por item do lote sem preço válido.");
+                    return null;
+                }
+                precos.put(sku, preco);
+                totalItens += preco.doubleValue() * lote.get(sku);
+            }
+            BigDecimal frete = mercado.frete(lote);
+            if (frete == null || frete.signum() < 0) {
+                LOGGER.warning("Cotação desqualificada por frete inválido.");
+                return null;
+            }
+            return new Cotacao(nome, Map.copyOf(precos), frete, totalItens);
+        } catch (MercadoIndisponivelException | RuntimeException e) {
+            LOGGER.warning("Cotação desqualificada por falha na consulta ao mercado.");
+            return null;
+        }
+    }
+
+    private record Cotacao(String nome, Map<String, BigDecimal> precos, BigDecimal frete, double totalItens) {}
 }

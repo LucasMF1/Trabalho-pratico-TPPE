@@ -39,7 +39,8 @@ class MercadoFake implements Mercado {
     }
 
     @Override
-    public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+    public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens)
+            throws MercadoIndisponivelException {
         chamadas.add("precos");
         loteRecebidoNaCotacao = itens;
         return precos;

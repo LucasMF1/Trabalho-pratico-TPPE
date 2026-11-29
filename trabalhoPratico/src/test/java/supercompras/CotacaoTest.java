@@ -1,10 +1,18 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.junit.Test;
 
@@ -99,6 +107,72 @@ public class CotacaoTest {
         assertEquals(List.of("precos", "frete"), maisCaro.chamadas);
         assertEquals(List.of("precos", "frete", "compra"), freteZero.chamadas);
         assertEquals(0, resultado.getPedidos().get(0).getFrete().signum());
+    }
+
+    @Test
+    public void consultaProximoMercadoQuandoCotacaoFicaIndisponivel() {
+        MercadoFake mercado = new MercadoFake("indisponivel") {
+            @Override
+            public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens)
+                    throws MercadoIndisponivelException {
+                throw new MercadoIndisponivelException("fora do ar");
+            }
+        };
+
+        assertMercadoDesqualificado(mercado);
+    }
+
+    @Test
+    public void consultaProximoMercadoAposFalhaNoFreteERegistraAvisoSeguro() {
+        MercadoFake mercado = new MercadoFake("nome externo\nlinha forjada") {
+            @Override
+            public BigDecimal frete(Map<String, Integer> itens) {
+                throw new IllegalStateException("mensagem externa\nlinha forjada");
+            }
+        }.preco("LEI-0001", "0.01");
+        List<LogRecord> registros = new ArrayList<>();
+        Handler coletor = new Handler() {
+            @Override
+            public void publish(LogRecord registro) {
+                registros.add(registro);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        Logger logger = Logger.getLogger(SistemaCompras.class.getName());
+        logger.addHandler(coletor);
+        try {
+            assertMercadoDesqualificado(mercado);
+        } finally {
+            logger.removeHandler(coletor);
+        }
+
+        assertEquals(1, registros.size());
+        LogRecord registro = registros.get(0);
+        assertEquals(Level.WARNING, registro.getLevel());
+        assertEquals("Cotação desqualificada por falha na consulta ao mercado.", registro.getMessage());
+        assertNull(registro.getThrown());
+        assertNull(registro.getParameters());
+    }
+
+    @Test
+    public void propagaErrorDaCotacaoSemConsultarOutroMercado() {
+        Error falha = new AssertionError("falha grave");
+        MercadoFake mercado = new MercadoFake("com falha") {
+            @Override
+            public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+                throw falha;
+            }
+        };
+        MercadoFake proximo = mercadoComPreco("proximo", "1.00");
+
+        assertSame(falha, assertThrows(Error.class, () -> fecharRodada(mercado, proximo)));
+        assertEquals(0, mercado.tentativasCompra);
+        assertEquals(List.of(), proximo.chamadas);
     }
 
     private MercadoFake mercadoComPreco(String nome, String preco) {
