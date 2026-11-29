@@ -13,6 +13,7 @@ class MercadoFake implements Mercado {
     BigDecimal frete = BigDecimal.ZERO;
     String protocolo = "PROTO";
     MercadoIndisponivelException erroCompra;
+    int tentativasCompra;
 
     MercadoFake(String nome) {
         this.nome = nome;
@@ -47,6 +48,7 @@ class MercadoFake implements Mercado {
     @Override
     public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios)
             throws MercadoIndisponivelException {
+        tentativasCompra++;
         if (erroCompra != null) {
             throw erroCompra;
         }

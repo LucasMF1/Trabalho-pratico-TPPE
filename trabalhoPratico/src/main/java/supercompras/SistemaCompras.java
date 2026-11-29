@@ -2,12 +2,15 @@ package supercompras;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Compras coletivas de supermercado.
  * (código legado: funciona "na maioria dos casos")
  */
 public class SistemaCompras {
+    private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
+
     public List<Mercado> mercados;
     public PedidoRepositorio repo;
     public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
@@ -35,6 +38,7 @@ public class SistemaCompras {
         Mercado vencedor = null;
         double melhorTotal = 999999999;
         Map<String, BigDecimal> melhorPrecos = null;
+        cotacoes:
         for (Mercado m : mercados) {
             double total = 0;
             Map<String, BigDecimal> precos = null;
@@ -43,10 +47,10 @@ public class SistemaCompras {
                 for (String sku : lote.keySet()) {
                     BigDecimal p = precos.get(sku);
                     if (p == null) {
-                        total += 0;
-                    } else {
-                        total += p.doubleValue() * lote.get(sku);
+                        LOGGER.warning("Cotação desqualificada por item do lote sem preço.");
+                        continue cotacoes;
                     }
+                    total += p.doubleValue() * lote.get(sku);
                 }
                 // frete a gente soma depois
             } catch (Throwable t) {
