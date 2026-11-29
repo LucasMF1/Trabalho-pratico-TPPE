@@ -9,6 +9,7 @@ class MercadoFake implements Mercado {
 
     String nome;
     Map<String, BigDecimal> precos = new LinkedHashMap<>();
+    Map<String, Integer> loteRecebidoNaCotacao;
     BigDecimal frete = BigDecimal.ZERO;
     String protocolo = "PROTO";
     MercadoIndisponivelException erroCompra;
@@ -34,6 +35,7 @@ class MercadoFake implements Mercado {
 
     @Override
     public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+        loteRecebidoNaCotacao = itens;
         return precos;
     }
 
