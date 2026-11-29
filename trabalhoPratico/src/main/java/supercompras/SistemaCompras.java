@@ -2,12 +2,16 @@ package supercompras;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Compras coletivas de supermercado.
  * (código legado: funciona "na maioria dos casos")
  */
 public class SistemaCompras {
+    private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
+    private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
+
     public List<Mercado> mercados;
     public PedidoRepositorio repo;
     public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
@@ -33,30 +37,51 @@ public class SistemaCompras {
         Map<String, Integer> lote = montarLote();
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
+        String nomeVencedor = null;
         double melhorTotal = 999999999;
         Map<String, BigDecimal> melhorPrecos = null;
+        BigDecimal freteLote = null;
+        cotacoes:
         for (Mercado m : mercados) {
             double total = 0;
-            Map<String, BigDecimal> precos = null;
+            Map<String, BigDecimal> precos = new HashMap<>();
+            String nome;
+            BigDecimal frete;
             try {
-                precos = m.cotarPrecosUnitarios(lote);
-                for (String sku : lote.keySet()) {
-                    BigDecimal p = precos.get(sku);
-                    if (p == null) {
-                        total += 0;
-                    } else {
-                        total += p.doubleValue() * lote.get(sku);
-                    }
+                nome = m.nome();
+                if (nome == null || nome.isBlank()) {
+                    LOGGER.warning("Cotação desqualificada por nome de mercado inválido.");
+                    continue;
                 }
-                // frete a gente soma depois
-            } catch (Throwable t) {
-                System.out.println("erro no mercado " + m.nome());
+                Map<String, BigDecimal> precosRecebidos = m.cotarPrecosUnitarios(lote);
+                if (precosRecebidos == null) {
+                    LOGGER.warning("Cotação desqualificada por mapa de preços nulo.");
+                    continue;
+                }
+                for (String sku : lote.keySet()) {
+                    BigDecimal p = precosRecebidos.get(sku);
+                    if (p == null || p.compareTo(PRECO_MINIMO) < 0) {
+                        LOGGER.warning("Cotação desqualificada por item do lote sem preço válido.");
+                        continue cotacoes;
+                    }
+                    precos.put(sku, p);
+                    total += p.doubleValue() * lote.get(sku);
+                }
+                frete = m.frete(lote);
+                if (frete == null || frete.signum() < 0) {
+                    LOGGER.warning("Cotação desqualificada por frete inválido.");
+                    continue;
+                }
+            } catch (MercadoIndisponivelException | RuntimeException e) {
+                LOGGER.warning("Cotação desqualificada por falha na consulta ao mercado.");
                 continue;
             }
             if (total < melhorTotal) {
                 melhorTotal = total;
                 vencedor = m;
-                melhorPrecos = precos;
+                nomeVencedor = nome;
+                melhorPrecos = Map.copyOf(precos);
+                freteLote = frete;
             }
         }
         // compra
@@ -67,13 +92,8 @@ public class SistemaCompras {
             e.printStackTrace();
         }
         ResultadoRodada r = new ResultadoRodada();
-        r.mercadoVencedor = vencedor.nome();
+        r.mercadoVencedor = nomeVencedor;
         r.protocolo = protocolo;
-        BigDecimal freteLote = null;
-        try {
-            freteLote = vencedor.frete(lote);
-        } catch (Exception e) {
-        }
         double totalLote = 0;
         // divide entre os compradores
         for (String c : listas.keySet()) {
@@ -81,7 +101,7 @@ public class SistemaCompras {
             Pedido p = new Pedido();
             p.setId(protocolo + "-" + c);
             p.setCompradorId(c);
-            p.setMercado(vencedor.nome());
+            p.setMercado(nomeVencedor);
             p.setProtocolo(protocolo);
             p.setItens(l);
             double sub = 0;
