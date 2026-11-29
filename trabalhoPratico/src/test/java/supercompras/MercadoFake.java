@@ -1,7 +1,9 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Dublê de mercado para testar sem rede. */
@@ -13,6 +15,9 @@ class MercadoFake implements Mercado {
     BigDecimal frete = BigDecimal.ZERO;
     String protocolo = "PROTO";
     MercadoIndisponivelException erroCompra;
+    int tentativasCompra;
+    Map<String, BigDecimal> precosRecebidosNaCompra;
+    final List<String> chamadas = new ArrayList<>();
 
     MercadoFake(String nome) {
         this.nome = nome;
@@ -34,19 +39,25 @@ class MercadoFake implements Mercado {
     }
 
     @Override
-    public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+    public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens)
+            throws MercadoIndisponivelException {
+        chamadas.add("precos");
         loteRecebidoNaCotacao = itens;
         return precos;
     }
 
     @Override
     public BigDecimal frete(Map<String, Integer> itens) {
+        chamadas.add("frete");
         return frete;
     }
 
     @Override
     public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios)
             throws MercadoIndisponivelException {
+        chamadas.add("compra");
+        tentativasCompra++;
+        precosRecebidosNaCompra = precosUnitarios;
         if (erroCompra != null) {
             throw erroCompra;
         }
