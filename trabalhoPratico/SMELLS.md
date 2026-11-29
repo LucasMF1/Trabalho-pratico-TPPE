@@ -5,17 +5,30 @@ Registro da Frente A, feito a partir da leitura do codigo em `772e660` e dos tes
 | # | Smell | Onde |
 |---|---|---|
 | 1 | `double` para dinheiro | `SistemaCompras.fecharRodada` com `Math.round` |
-| 2 | Metodo longo | `fecharRodada` faz cotacao, escolha, compra, fracionamento e persistencia |
+| 2 | Metodo longo | `SistemaCompras.fecharRodada()` monta o lote, cota precos, escolhe o mercado, realiza a compra, divide o lote e persiste os pedidos |
 | 3 | Campos publicos / estado exposto | `SistemaCompras`, `ResultadoRodada` e `Pedido` |
 | 4 | Estado estatico | `static int contador` em `SistemaCompras` |
 | 5 | Numeros e textos magicos | `999999999` e `System.out.println` |
-| 6 | Comentario que mente | "frete a gente soma depois", que nunca acontece |
-| 7 | `null` como sinal | `receberLista` retorna quando a lista e nula |
-| 8 | Exposicao de estrutura interna | `setItens`/`getItens` guardam e devolvem a mesma referencia |
+| 6 | Comentario que mente | "frete a gente soma depois", mas o frete só é consultado após a compra e fica fora da comparação entre mercados |
+| 7 | `null` como sinal | `receberLista` retorna quando a lista é nula. Na cotação, `precos.get(sku)` retorna `null` para um SKU ausente e `fecharRodada()` soma zero para esse item. |
+| 8 | Exposicao de estrutura interna | `Pedido.setItens()` e `Pedido.getItens()` guardam e devolvem a mesma referencia. `SistemaCompras.fecharRodada()` passa o proprio mapa mutavel `lote` a `Mercado.cotarPrecosUnitarios(lote)`. O mercado pode alterar o mapa que o sistema ainda usa para calcular o total e realizar a compra. |
 | 9 | Injecao de SQL | `PedidoRepositorioJdbc` concatena valores na query |
-| 10 | Captura larga e erro engolido | `catch (Throwable)` e `e.printStackTrace()` |
+| 10 | Captura larga e erro engolido | A cotação usa `catch (Throwable)`, que também captura `Error`. Na compra, a exceção só gera `e.printStackTrace()`. Na consulta de frete, o `catch (Exception)` está vazio. |
 | 11 | Obsessao por primitivos | `compradorId` e SKU como `String` sem validacao |
 | 12 | Codigo duplicado | arredondamento `Math.round(x*100)/100.0` repetido |
 | 13 | Recurso JDBC nao fechado | `Statement` e `ResultSet` ficam abertos |
 
 Defeitos de comportamento confirmados pela caracterizacao: aceita comprador fora do formato, ignora lista nula em silencio, divide o frete igualmente, escolhe o mercado ignorando o frete e nao faz fail-over (deixa o protocolo nulo).
+
+## RN-04 · Rastreamento da cotação no legado
+
+Com 5 unidades de `LEI-0001` e 1 de `ARR-0002`, `fecharRodada()` chama `cotarPrecosUnitarios(lote)` para cada mercado e percorre os SKUs do lote.
+
+| Mercado | Preço de `LEI-0001` | Preço de `ARR-0002` | Total comparado |
+|---|---:|---:|---:|
+| Completo | R$ 1,00 | R$ 2,00 | R$ 7,00 |
+| Incompleto | R$ 1,00 | Ausente | R$ 5,00 |
+
+O SKU ausente soma zero, então o mercado incompleto vence e recebe `comprar(lote, melhorPrecos)` com o lote inteiro. Só depois da tentativa de compra o sistema consulta `frete(lote)`, apenas no vencedor. Se a compra retornar normalmente, o cálculo do pedido que contém `ARR-0002` chama `doubleValue()` sobre o preço ausente e lança `NullPointerException`.
+
+A RN-04 exige desqualificar a cotação com SKU ausente antes de escolher quem recebe a compra.
