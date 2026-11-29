@@ -61,6 +61,22 @@ public class CotacaoTest {
     }
 
     @Test
+    public void preservaPrecoCotadoQuandoMercadoAlteraMapaDuranteFrete() {
+        MercadoFake mercado = new MercadoFake("mercado") {
+            @Override
+            public BigDecimal frete(Map<String, Integer> itens) {
+                preco("LEI-0001", "99.00");
+                return super.frete(itens);
+            }
+        }.preco("LEI-0001", "2.00");
+
+        fecharRodada(mercado);
+
+        assertEquals(new BigDecimal("99.00"), mercado.precos.get("LEI-0001"));
+        assertEquals(Map.of("LEI-0001", new BigDecimal("2.00")), mercado.precosRecebidosNaCompra);
+    }
+
+    @Test
     public void desqualificaFreteNulo() {
         MercadoFake mercado = mercadoComPreco("frete nulo", "0.01");
         mercado.frete = null;
