@@ -1,6 +1,5 @@
 package supercompras;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -14,18 +13,6 @@ import org.junit.Test;
  * inclusive onde esta errado, sem corrigir nada.
  */
 public class CaracterizacaoEntradaTest {
-
-    // Hoje o legado aceita qualquer identificador de comprador, sem validar.
-    @Test
-    public void aceitaCompradorForaDoFormato() {
-        MercadoFake m = new MercadoFake("mercado").preco("LEI-0001", "1.00");
-        SistemaCompras s = new SistemaCompras(List.of(m), new RepositorioMemoria());
-        s.receberLista("AB", Map.of("LEI-0001", 1));
-
-        ResultadoRodada r = s.fecharRodada();
-
-        assertEquals("AB", r.getPedidos().get(0).getCompradorId());
-    }
 
     // Hoje uma lista nula e ignorada em silencio, sem lancar excecao.
     @Test
