@@ -32,3 +32,14 @@ Com 5 unidades de `LEI-0001` e 1 de `ARR-0002`, `fecharRodada()` chama `cotarPre
 O SKU ausente soma zero, então o mercado incompleto vence e recebe `comprar(lote, melhorPrecos)` com o lote inteiro. Só depois da tentativa de compra o sistema consulta `frete(lote)`, apenas no vencedor. Se a compra retornar normalmente, o cálculo do pedido que contém `ARR-0002` chama `doubleValue()` sobre o preço ausente e lança `NullPointerException`.
 
 A RN-04 exige desqualificar a cotação com SKU ausente antes de escolher quem recebe a compra.
+
+## RN-05 e RN-06 · Diagnóstico antes da implementação
+
+| Regra | Onde | Comportamento legado | Evidência RED |
+|---|---|---|---|
+| RN-05 · Frete fora da comparação | `SistemaCompras.cotarMercado()` e `SistemaCompras.fecharRodada()` | `Cotacao.totalItens` acumula somente `preço × quantidade`; o frete é consultado, mas não participa da seleção do vencedor. | `RN05TotalMercadoTest.consideraFreteNaEscolhaDoMercado` |
+| RN-05 · Sem arredondamento por linha | `SistemaCompras.cotarMercado()` | A soma é acumulada em `double`, sem arredondar cada SKU para duas casas com `HALF_EVEN`. | `RN05TotalMercadoTest.arredondaCadaLinhaAntesDeSomar` |
+| RN-05 · Política de arredondamento ausente | `SistemaCompras.cotarMercado()` | O total usado na comparação não aplica `BigDecimal.setScale(2, RoundingMode.HALF_EVEN)`. | `RN05TotalMercadoTest.aplicaHalfEvenAntesDeResolverEmpate` |
+| RN-06 · Desempate dependente da entrada | `SistemaCompras.fecharRodada()` na condição `cotacao.totalItens() < melhorTotal` | Em igualdade, o primeiro mercado informado permanece vencedor; não há comparação por `nome()` com `String.compareTo`. | `RN06DesempateTest` |
+
+Os testes acima foram adaptados à estrutura atual do repositório: reutilizam `MercadoFake` e `RepositorioMemoria`, mantêm o pacote `supercompras` e usam preços válidos conforme a RN-04 (mínimo de R$ 0,01). Eles devem falhar na implementação atual por motivos de negócio, não por erro de compilação.

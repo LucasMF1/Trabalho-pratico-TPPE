@@ -3,3 +3,6 @@
 
 # Dependências locais, conforme libs/LEIAME.txt
 /trabalhoPratico/libs/*.jar
+
+# Arquivos compilados pelo build
+/trabalhoPratico/build/
