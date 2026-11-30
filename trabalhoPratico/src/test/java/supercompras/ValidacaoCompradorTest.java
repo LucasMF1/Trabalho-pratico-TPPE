@@ -54,8 +54,58 @@ public class ValidacaoCompradorTest {
     }
 
     @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComQuebraDeLinhaNoInicio() {
+        novoSistema().receberLista("\nana", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComQuebraDeLinhaNoMeio() {
+        novoSistema().receberLista("ana\nbia", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComEspacoNoMeio() {
+        novoSistema().receberLista("ana silva", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComEspacoNasPontas() {
+        novoSistema().receberLista(" ana ", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorSoComEspacos() {
+        novoSistema().receberLista("     ", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComTab() {
+        novoSistema().receberLista("ana\tbia", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
     public void rejeitaCompradorComecandoComSimbolo() {
         novoSistema().receberLista("_ana", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComecandoComPonto() {
+        novoSistema().receberLista(".ana", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComecandoComHifen() {
+        novoSistema().receberLista("-ana", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComCaractereForaDaLista() {
+        novoSistema().receberLista("ana@mail", LISTA);
+    }
+
+    @Test(expected = EntradaInvalidaException.class)
+    public void rejeitaCompradorComLetraCirilicaParecidaComAscii() {
+        novoSistema().receberLista("аna", LISTA); // 'а' cirilico, igual a 'a' na tela
     }
 
     @Test(expected = EntradaInvalidaException.class)
