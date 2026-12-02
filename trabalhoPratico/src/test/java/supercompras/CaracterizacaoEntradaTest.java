@@ -14,18 +14,6 @@ import org.junit.Test;
  */
 public class CaracterizacaoEntradaTest {
 
-    // Hoje uma lista nula e ignorada em silencio, sem lancar excecao.
-    @Test
-    public void ignoraListaNulaSemLancar() {
-        MercadoFake m = new MercadoFake("mercado").preco("LEI-0001", "1.00");
-        SistemaCompras s = new SistemaCompras(List.of(m), new RepositorioMemoria());
-        s.receberLista("ana", null);
-
-        ResultadoRodada r = s.fecharRodada();
-
-        assertTrue(r.getPedidos().isEmpty());
-    }
-
     // Hoje a segunda lista do mesmo comprador na rodada sobrescreve a primeira.
     @Test
     public void listaDuplicadaSobrescreveAPrimeira() {

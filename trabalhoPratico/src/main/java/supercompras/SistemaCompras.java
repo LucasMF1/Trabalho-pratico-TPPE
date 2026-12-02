@@ -14,6 +14,11 @@ public class SistemaCompras {
     private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
     private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
     private static final Pattern FORMATO_COMPRADOR = Pattern.compile("[a-z0-9][a-z0-9_.-]{2,29}");
+    private static final Pattern FORMATO_SKU = Pattern.compile("[A-Z]{3}-[0-9]{4}");
+    private static final int MIN_ITENS = 1;
+    private static final int MAX_ITENS = 20;
+    private static final int MIN_QUANTIDADE = 1;
+    private static final int MAX_QUANTIDADE = 999;
 
     public List<Mercado> mercados;
     public PedidoRepositorio repo;
@@ -28,10 +33,20 @@ public class SistemaCompras {
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
         validarComprador(compradorId);
-        System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
-        if (itens == null) {
-            return;
+        if (itens == null || itens.size() < MIN_ITENS || itens.size() > MAX_ITENS) {
+            throw new EntradaInvalidaException("lista de compras com tamanho invalido");
         }
+        for (Map.Entry<String, Integer> item : itens.entrySet()) {
+            String sku = item.getKey();
+            Integer quantidade = item.getValue();
+            if (sku == null || !FORMATO_SKU.matcher(sku).matches()) {
+                throw new EntradaInvalidaException("SKU invalido na lista de compras");
+            }
+            if (quantidade == null || quantidade < MIN_QUANTIDADE || quantidade > MAX_QUANTIDADE) {
+                throw new EntradaInvalidaException("quantidade invalida na lista de compras");
+            }
+        }
+        System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         listas.put(compradorId, itens);
     }
 
