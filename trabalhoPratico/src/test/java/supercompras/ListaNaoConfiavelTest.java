@@ -168,6 +168,53 @@ public class ListaNaoConfiavelTest {
         @Override public int size() { return 2; }
     }
 
+    /**
+     * Iterador que nunca termina: repete ciclicamente os SKUs dados. A memoria
+     * fica limitada (poucas chaves distintas) e, se o teste estourar o tempo,
+     * a interrupcao da thread encerra o laco.
+     */
+    private static class MapaQueNuncaTermina extends AbstractMap<String, Integer> {
+        private final String[] skus;
+
+        MapaQueNuncaTermina(String... skus) {
+            this.skus = skus;
+        }
+
+        @Override
+        public Set<Entry<String, Integer>> entrySet() {
+            return new AbstractSet<>() {
+                @Override
+                public Iterator<Entry<String, Integer>> iterator() {
+                    return new Iterator<>() {
+                        private long i;
+
+                        @Override public boolean hasNext() { return true; }
+
+                        @Override
+                        public Entry<String, Integer> next() {
+                            if (Thread.currentThread().isInterrupted()) {
+                                throw new IllegalStateException("teste encerrado por tempo");
+                            }
+                            return new SimpleEntry<>(skus[(int) (i++ % skus.length)], 1);
+                        }
+                    };
+                }
+
+                @Override public int size() { return 1; }
+            };
+        }
+
+        @Override public int size() { return 1; }
+    }
+
+    private static String[] skusDistintos(int n) {
+        String[] skus = new String[n];
+        for (int i = 0; i < n; i++) {
+            skus[i] = String.format("LEI-%04d", i + 1);
+        }
+        return skus;
+    }
+
     // ---------- chamador altera a lista depois de enviar ----------
 
     @Test
@@ -228,6 +275,16 @@ public class ListaNaoConfiavelTest {
     @Test(expected = EntradaInvalidaException.class)
     public void mapaAlteradoPorOutraThreadDuranteALeituraERejeitado() {
         novoSistema().receberLista("ana", new MapaAlteradoDuranteALeitura());
+    }
+
+    @Test(timeout = 2000, expected = EntradaInvalidaException.class)
+    public void mapaQueNuncaTerminaDeIterarERejeitado() {
+        novoSistema().receberLista("ana", new MapaQueNuncaTermina(skusDistintos(21)));
+    }
+
+    @Test(timeout = 2000, expected = EntradaInvalidaException.class)
+    public void mapaQueRepeteAMesmaChaveParaSempreERejeitado() {
+        novoSistema().receberLista("ana", new MapaQueNuncaTermina("LEI-0001"));
     }
 
     @Test(expected = StackOverflowError.class)
