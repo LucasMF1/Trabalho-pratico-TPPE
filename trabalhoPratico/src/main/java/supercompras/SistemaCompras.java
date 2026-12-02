@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
-import java.util.regex.Pattern;
 
 /**
  * Compras coletivas de supermercado.
@@ -13,12 +12,6 @@ import java.util.regex.Pattern;
 public class SistemaCompras {
     private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
     private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
-    private static final Pattern FORMATO_COMPRADOR = Pattern.compile("[a-z0-9][a-z0-9_.-]{2,29}");
-    private static final Pattern FORMATO_SKU = Pattern.compile("[A-Z]{3}-[0-9]{4}");
-    private static final int MIN_ITENS = 1;
-    private static final int MAX_ITENS = 20;
-    private static final int MIN_QUANTIDADE = 1;
-    private static final int MAX_QUANTIDADE = 999;
 
     public List<Mercado> mercados;
     public PedidoRepositorio repo;
@@ -32,79 +25,13 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
-        validarComprador(compradorId);
-        Map<String, Integer> copia = itens == null ? null : copiar(itens);
-        validarLista(copia);
+        ValidadorEntrada.validarComprador(compradorId);
+        Map<String, Integer> lista = ValidadorEntrada.validarLista(itens);
         if (listas.containsKey(compradorId)) {
-            throw rejeitar("comprador ja enviou uma lista nesta rodada",
+            throw ValidadorEntrada.rejeitar("comprador ja enviou uma lista nesta rodada",
                     "comprador ja enviou uma lista nesta rodada");
         }
-        listas.put(compradorId, Collections.unmodifiableMap(copia));
-    }
-
-    // Le o mapa recebido uma unica vez. Dai em diante so a copia e usada:
-    // o que e validado e exatamente o que e guardado. Para de ler assim que
-    // passa do maximo de itens: um mapa hostil nao prende o sistema num laco.
-    private Map<String, Integer> copiar(Map<String, Integer> itens) {
-        Map<String, Integer> copia = new LinkedHashMap<>();
-        int lidos = 0;
-        try {
-            for (Map.Entry<String, Integer> item : itens.entrySet()) {
-                if (++lidos > MAX_ITENS) {
-                    break;
-                }
-                copia.put(item.getKey(), item.getValue());
-            }
-        } catch (RuntimeException e) {
-            throw rejeitar("lista ilegivel ou alterada durante a leitura", "lista de compras invalida");
-        }
-        if (lidos > MAX_ITENS) {
-            throw rejeitar("tamanho da lista fora do permitido", "lista de compras com tamanho invalido");
-        }
-        return copia;
-    }
-
-    // RN-01: o id deve casar inteiro com o formato.
-    private void validarComprador(String compradorId) {
-        if (compradorId == null || !FORMATO_COMPRADOR.matcher(compradorId).matches()) {
-            throw rejeitar("identificador de comprador fora do formato",
-                    "identificador de comprador invalido");
-        }
-    }
-
-    // RN-02: de 1 a 20 itens; cada SKU casa inteiro com o formato; cada quantidade de 1 a 999.
-    private void validarLista(Map<String, Integer> itens) {
-        if (itens == null || itens.size() < MIN_ITENS || itens.size() > MAX_ITENS) {
-            throw rejeitar("tamanho da lista fora do permitido",
-                    "lista de compras com tamanho invalido");
-        }
-        for (Map.Entry<String, Integer> item : itens.entrySet()) {
-            validarSku(item.getKey());
-            validarQuantidade(item.getValue());
-        }
-    }
-
-    private void validarSku(String sku) {
-        if (sku == null || !FORMATO_SKU.matcher(sku).matches()) {
-            throw rejeitar("SKU fora do formato", "SKU invalido na lista de compras");
-        }
-    }
-
-    private void validarQuantidade(Integer quantidade) {
-        if (quantidade == null || quantidade < MIN_QUANTIDADE || quantidade > MAX_QUANTIDADE) {
-            throw rejeitar("quantidade fora do permitido", "quantidade invalida na lista de compras");
-        }
-    }
-
-    /**
-     * Ponto unico de rejeicao de entrada (RN-01/RN-02): registra um WARNING de uma
-     * linha e devolve a excecao para o chamador lancar. Os textos sao sempre fixos:
-     * nunca recebem a entrada do usuario, entao nao ha como vazar o valor nem
-     * quebrar a linha do log.
-     */
-    private static EntradaInvalidaException rejeitar(String motivoLog, String mensagem) {
-        LOGGER.warning("lista rejeitada: " + motivoLog);
-        return new EntradaInvalidaException(mensagem);
+        listas.put(compradorId, lista);
     }
 
     // fecha a rodada: cota, compra e divide
