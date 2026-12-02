@@ -37,9 +37,9 @@ public class CaracterizacaoRodadaTest {
         assertEquals("ana", r.getPedidos().get(0).getCompradorId());
     }
 
-    // Hoje o frete e dividido igualmente, ignorando a quantidade de cada comprador.
+    // RN-07: frete proporcional ao subtotal (maior resto) — ana 0,75 / bia 2,25.
     @Test
-    public void dividiFreteIgualmenteEntreCompradores() {
+    public void divideFreteProporcionalAoSubtotal() {
         MercadoFake m = new MercadoFake("mercado").preco("LEI-0001", "1.00").frete("3.00");
         SistemaCompras s = new SistemaCompras(List.of(m), new RepositorioMemoria());
         s.receberLista("ana", Map.of("LEI-0001", 1));
@@ -47,7 +47,8 @@ public class CaracterizacaoRodadaTest {
 
         List<Pedido> pedidos = s.fecharRodada().getPedidos();
 
-        assertEquals(0, doComprador(pedidos, "ana").getFrete().compareTo(doComprador(pedidos, "bia").getFrete()));
+        assertEquals(0, doComprador(pedidos, "ana").getFrete().compareTo(new BigDecimal("0.75")));
+        assertEquals(0, doComprador(pedidos, "bia").getFrete().compareTo(new BigDecimal("2.25")));
     }
 
     // Hoje a escolha do mercado olha so o preco dos itens e ignora o frete.
