@@ -35,9 +35,9 @@ public class SistemaCompras {
         validarComprador(compradorId);
         validarLista(itens);
         if (listas.containsKey(compradorId)) {
+            LOGGER.warning("lista rejeitada: comprador ja enviou uma lista nesta rodada");
             throw new EntradaInvalidaException("comprador ja enviou uma lista nesta rodada");
         }
-        System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         listas.put(compradorId, itens);
     }
 
@@ -52,6 +52,7 @@ public class SistemaCompras {
     // RN-02: de 1 a 20 itens; cada SKU casa inteiro com o formato; cada quantidade de 1 a 999.
     private void validarLista(Map<String, Integer> itens) {
         if (itens == null || itens.size() < MIN_ITENS || itens.size() > MAX_ITENS) {
+            LOGGER.warning("lista rejeitada: tamanho da lista fora do permitido");
             throw new EntradaInvalidaException("lista de compras com tamanho invalido");
         }
         for (Map.Entry<String, Integer> item : itens.entrySet()) {
@@ -62,12 +63,14 @@ public class SistemaCompras {
 
     private void validarSku(String sku) {
         if (sku == null || !FORMATO_SKU.matcher(sku).matches()) {
+            LOGGER.warning("lista rejeitada: SKU fora do formato");
             throw new EntradaInvalidaException("SKU invalido na lista de compras");
         }
     }
 
     private void validarQuantidade(Integer quantidade) {
         if (quantidade == null || quantidade < MIN_QUANTIDADE || quantidade > MAX_QUANTIDADE) {
+            LOGGER.warning("lista rejeitada: quantidade fora do permitido");
             throw new EntradaInvalidaException("quantidade invalida na lista de compras");
         }
     }
