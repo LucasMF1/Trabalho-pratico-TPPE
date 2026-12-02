@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 /**
  * Compras coletivas de supermercado.
@@ -12,6 +13,7 @@ import java.util.logging.Logger;
 public class SistemaCompras {
     private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
     private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
+    private static final Pattern FORMATO_COMPRADOR = Pattern.compile("[a-z0-9][a-z0-9_.-]{2,29}");
 
     public List<Mercado> mercados;
     public PedidoRepositorio repo;
@@ -25,6 +27,10 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
+        if (compradorId == null || !FORMATO_COMPRADOR.matcher(compradorId).matches()) {
+            LOGGER.warning("lista rejeitada: identificador de comprador fora do formato");
+            throw new EntradaInvalidaException("identificador de comprador invalido");
+        }
         System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         if (itens == null) {
             return;
