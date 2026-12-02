@@ -35,25 +35,25 @@ public class SistemaCompras {
         validarComprador(compradorId);
         validarLista(itens);
         if (listas.containsKey(compradorId)) {
-            LOGGER.warning("lista rejeitada: comprador ja enviou uma lista nesta rodada");
-            throw new EntradaInvalidaException("comprador ja enviou uma lista nesta rodada");
+            throw rejeitar("comprador ja enviou uma lista nesta rodada",
+                    "comprador ja enviou uma lista nesta rodada");
         }
         listas.put(compradorId, itens);
     }
 
-    // RN-01: o id deve casar inteiro com o formato. Log e mensagem fixos, sem repetir a entrada.
+    // RN-01: o id deve casar inteiro com o formato.
     private void validarComprador(String compradorId) {
         if (compradorId == null || !FORMATO_COMPRADOR.matcher(compradorId).matches()) {
-            LOGGER.warning("lista rejeitada: identificador de comprador fora do formato");
-            throw new EntradaInvalidaException("identificador de comprador invalido");
+            throw rejeitar("identificador de comprador fora do formato",
+                    "identificador de comprador invalido");
         }
     }
 
     // RN-02: de 1 a 20 itens; cada SKU casa inteiro com o formato; cada quantidade de 1 a 999.
     private void validarLista(Map<String, Integer> itens) {
         if (itens == null || itens.size() < MIN_ITENS || itens.size() > MAX_ITENS) {
-            LOGGER.warning("lista rejeitada: tamanho da lista fora do permitido");
-            throw new EntradaInvalidaException("lista de compras com tamanho invalido");
+            throw rejeitar("tamanho da lista fora do permitido",
+                    "lista de compras com tamanho invalido");
         }
         for (Map.Entry<String, Integer> item : itens.entrySet()) {
             validarSku(item.getKey());
@@ -63,16 +63,25 @@ public class SistemaCompras {
 
     private void validarSku(String sku) {
         if (sku == null || !FORMATO_SKU.matcher(sku).matches()) {
-            LOGGER.warning("lista rejeitada: SKU fora do formato");
-            throw new EntradaInvalidaException("SKU invalido na lista de compras");
+            throw rejeitar("SKU fora do formato", "SKU invalido na lista de compras");
         }
     }
 
     private void validarQuantidade(Integer quantidade) {
         if (quantidade == null || quantidade < MIN_QUANTIDADE || quantidade > MAX_QUANTIDADE) {
-            LOGGER.warning("lista rejeitada: quantidade fora do permitido");
-            throw new EntradaInvalidaException("quantidade invalida na lista de compras");
+            throw rejeitar("quantidade fora do permitido", "quantidade invalida na lista de compras");
         }
+    }
+
+    /**
+     * Ponto unico de rejeicao de entrada (RN-01/RN-02): registra um WARNING de uma
+     * linha e devolve a excecao para o chamador lancar. Os textos sao sempre fixos:
+     * nunca recebem a entrada do usuario, entao nao ha como vazar o valor nem
+     * quebrar a linha do log.
+     */
+    private static EntradaInvalidaException rejeitar(String motivoLog, String mensagem) {
+        LOGGER.warning("lista rejeitada: " + motivoLog);
+        return new EntradaInvalidaException(mensagem);
     }
 
     // fecha a rodada: cota, compra e divide
