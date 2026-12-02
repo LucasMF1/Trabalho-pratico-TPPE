@@ -17,4 +17,12 @@ final class Moeda {
     static BigDecimal escala(BigDecimal valor) {
         return valor.setScale(ESCALA, RoundingMode.HALF_EVEN);
     }
+
+    static long paraCentavos(BigDecimal valor) {
+        return valor.movePointRight(ESCALA).longValueExact();
+    }
+
+    static BigDecimal deCentavos(long centavos) {
+        return BigDecimal.valueOf(centavos, ESCALA);
+    }
 }

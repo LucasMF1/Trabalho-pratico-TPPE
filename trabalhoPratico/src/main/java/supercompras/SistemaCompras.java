@@ -1,7 +1,6 @@
 package supercompras;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -59,43 +58,132 @@ public class SistemaCompras {
         } catch (Exception e) {
             e.printStackTrace();
         }
+        List<String> compradores = compradoresOrdenados();
+        Fracionamento fracionamento = fracionar(lote, melhorPrecos, freteLote, compradores);
+
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = nomeVencedor;
         r.protocolo = protocolo;
-        BigDecimal totalLote = BigDecimal.ZERO;
-        BigDecimal divisorFrete = BigDecimal.valueOf(listas.size());
-        // divide entre os compradores, em ordem crescente de comprador (RN-09)
-        List<String> compradores = new ArrayList<>(listas.keySet());
-        Collections.sort(compradores);
+        r.totalLote = fracionamento.totalLote();
         for (String c : compradores) {
-            Map<String, Integer> l = listas.get(c);
-            Pedido p = new Pedido();
-            p.setId(protocolo + "-" + c);
-            p.setCompradorId(c);
-            p.setMercado(nomeVencedor);
-            p.setProtocolo(protocolo);
-            p.setItens(l);
-            BigDecimal sub = BigDecimal.ZERO;
-            Map<String, BigDecimal> valores = new HashMap<>();
-            for (String sku : l.keySet()) {
-                BigDecimal v = Moeda.escala(melhorPrecos.get(sku).multiply(BigDecimal.valueOf(l.get(sku))));
-                valores.put(sku, v);
-                sub = sub.add(v);
-            }
-            sub = Moeda.escala(sub);
-            p.setValoresPorSku(valores);
-            p.setSubtotal(sub);
-            BigDecimal f = freteLote.divide(divisorFrete, Moeda.ESCALA, RoundingMode.HALF_EVEN);
-            p.setFrete(f);
-            BigDecimal tot = Moeda.escala(sub.add(f));
-            p.setTotal(tot);
-            totalLote = totalLote.add(tot);
+            Pedido p = montarPedido(c, protocolo, nomeVencedor, fracionamento);
             r.pedidos.add(p);
             repo.salvar(p);
         }
-        r.totalLote = Moeda.escala(totalLote);
         listas.clear();
         return r;
+    }
+
+    private List<String> compradoresOrdenados() {
+        List<String> compradores = new ArrayList<>(listas.keySet());
+        Collections.sort(compradores);
+        return compradores;
+    }
+
+    /** RN-07: valores por SKU e frete pelo método do maior resto. */
+    private Fracionamento fracionar(
+            Map<String, Integer> lote,
+            Map<String, BigDecimal> precos,
+            BigDecimal freteLote,
+            List<String> compradores) {
+        Map<String, Map<String, BigDecimal>> valoresPorComprador = new LinkedHashMap<>();
+        for (String c : compradores) {
+            valoresPorComprador.put(c, new HashMap<>());
+        }
+        BigDecimal totalItensLote = BigDecimal.ZERO;
+        for (String sku : lote.keySet()) {
+            long linhaCentavos = Moeda.paraCentavos(
+                    Moeda.escala(precos.get(sku).multiply(BigDecimal.valueOf(lote.get(sku)))));
+            totalItensLote = totalItensLote.add(Moeda.deCentavos(linhaCentavos));
+            Map<String, Long> pesos = pesosPorQuantidadeDoSku(compradores, sku);
+            Map<String, Long> partes = repartirMaiorResto(linhaCentavos, pesos);
+            for (String c : compradores) {
+                if (listas.get(c).containsKey(sku)) {
+                    valoresPorComprador.get(c).put(sku, Moeda.deCentavos(partes.get(c)));
+                }
+            }
+        }
+
+        Map<String, BigDecimal> subtotais = new LinkedHashMap<>();
+        Map<String, Long> pesosFrete = new LinkedHashMap<>();
+        for (String c : compradores) {
+            BigDecimal sub = BigDecimal.ZERO;
+            for (BigDecimal v : valoresPorComprador.get(c).values()) {
+                sub = sub.add(v);
+            }
+            sub = Moeda.escala(sub);
+            subtotais.put(c, sub);
+            pesosFrete.put(c, Moeda.paraCentavos(sub));
+        }
+        long freteCentavos = Moeda.paraCentavos(Moeda.escala(freteLote));
+        Map<String, Long> fretesCentavos = repartirMaiorResto(freteCentavos, pesosFrete);
+        Map<String, BigDecimal> fretes = new LinkedHashMap<>();
+        for (String c : compradores) {
+            fretes.put(c, Moeda.deCentavos(fretesCentavos.get(c)));
+        }
+        BigDecimal totalLote = Moeda.escala(totalItensLote.add(Moeda.deCentavos(freteCentavos)));
+        return new Fracionamento(valoresPorComprador, subtotais, fretes, totalLote);
+    }
+
+    private Map<String, Long> pesosPorQuantidadeDoSku(List<String> compradores, String sku) {
+        Map<String, Long> pesos = new LinkedHashMap<>();
+        for (String c : compradores) {
+            Integer q = listas.get(c).get(sku);
+            pesos.put(c, q == null ? 0L : q.longValue());
+        }
+        return pesos;
+    }
+
+    private Pedido montarPedido(
+            String compradorId, String protocolo, String mercado, Fracionamento fracionamento) {
+        Pedido p = new Pedido();
+        p.setId(protocolo + "-" + compradorId);
+        p.setCompradorId(compradorId);
+        p.setMercado(mercado);
+        p.setProtocolo(protocolo);
+        p.setItens(listas.get(compradorId));
+        p.setValoresPorSku(fracionamento.valoresPorComprador().get(compradorId));
+        BigDecimal subtotal = fracionamento.subtotais().get(compradorId);
+        BigDecimal frete = fracionamento.fretes().get(compradorId);
+        p.setSubtotal(subtotal);
+        p.setFrete(frete);
+        p.setTotal(Moeda.escala(subtotal.add(frete)));
+        return p;
+    }
+
+    /** Reparte T centavos com pesos p_i (método do maior resto, RN-07). */
+    private static Map<String, Long> repartirMaiorResto(long totalCentavos, Map<String, Long> pesos) {
+        Map<String, Long> partes = new LinkedHashMap<>();
+        long somaPesos = 0;
+        for (Long p : pesos.values()) {
+            somaPesos += p;
+        }
+        if (totalCentavos == 0 || somaPesos == 0) {
+            for (String id : pesos.keySet()) {
+                partes.put(id, 0L);
+            }
+            return partes;
+        }
+        Map<String, Long> restos = new LinkedHashMap<>();
+        long somaPartes = 0;
+        for (Map.Entry<String, Long> e : pesos.entrySet()) {
+            long produto = totalCentavos * e.getValue();
+            long parte = produto / somaPesos;
+            partes.put(e.getKey(), parte);
+            restos.put(e.getKey(), produto % somaPesos);
+            somaPartes += parte;
+        }
+        long sobra = totalCentavos - somaPartes;
+        List<String> ordem = new ArrayList<>(pesos.keySet());
+        ordem.sort((a, b) -> {
+            int cmp = Long.compare(restos.get(b), restos.get(a));
+            return cmp != 0 ? cmp : a.compareTo(b);
+        });
+        for (int i = 0; i < sobra; i++) {
+            String id = ordem.get(i);
+            partes.put(id, partes.get(id) + 1);
+        }
+        return partes;
     }
 
     private Map<String, Integer> montarLote() {
@@ -149,4 +237,10 @@ public class SistemaCompras {
     }
 
     private record Cotacao(String nome, Map<String, BigDecimal> precos, BigDecimal frete, double totalItens) {}
+
+    private record Fracionamento(
+            Map<String, Map<String, BigDecimal>> valoresPorComprador,
+            Map<String, BigDecimal> subtotais,
+            Map<String, BigDecimal> fretes,
+            BigDecimal totalLote) {}
 }
