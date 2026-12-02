@@ -4,7 +4,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,9 +28,8 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     public PedidoRepositorioJdbc(Connection conexao) {
         this.conexao = conexao;
         try {
-            Statement s = conexao.createStatement();
-            s.execute(CRIAR_TABELA_PEDIDO);
-            s.execute(CRIAR_TABELA_ITEM);
+            conexao.prepareStatement(CRIAR_TABELA_PEDIDO).execute();
+            conexao.prepareStatement(CRIAR_TABELA_ITEM).execute();
         } catch (SQLException e) {
             e.printStackTrace();
         }
