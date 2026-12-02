@@ -33,19 +33,7 @@ public class SistemaCompras {
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
         validarComprador(compradorId);
-        if (itens == null || itens.size() < MIN_ITENS || itens.size() > MAX_ITENS) {
-            throw new EntradaInvalidaException("lista de compras com tamanho invalido");
-        }
-        for (Map.Entry<String, Integer> item : itens.entrySet()) {
-            String sku = item.getKey();
-            Integer quantidade = item.getValue();
-            if (sku == null || !FORMATO_SKU.matcher(sku).matches()) {
-                throw new EntradaInvalidaException("SKU invalido na lista de compras");
-            }
-            if (quantidade == null || quantidade < MIN_QUANTIDADE || quantidade > MAX_QUANTIDADE) {
-                throw new EntradaInvalidaException("quantidade invalida na lista de compras");
-            }
-        }
+        validarLista(itens);
         System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         listas.put(compradorId, itens);
     }
@@ -55,6 +43,29 @@ public class SistemaCompras {
         if (compradorId == null || !FORMATO_COMPRADOR.matcher(compradorId).matches()) {
             LOGGER.warning("lista rejeitada: identificador de comprador fora do formato");
             throw new EntradaInvalidaException("identificador de comprador invalido");
+        }
+    }
+
+    // RN-02: de 1 a 20 itens; cada SKU casa inteiro com o formato; cada quantidade de 1 a 999.
+    private void validarLista(Map<String, Integer> itens) {
+        if (itens == null || itens.size() < MIN_ITENS || itens.size() > MAX_ITENS) {
+            throw new EntradaInvalidaException("lista de compras com tamanho invalido");
+        }
+        for (Map.Entry<String, Integer> item : itens.entrySet()) {
+            validarSku(item.getKey());
+            validarQuantidade(item.getValue());
+        }
+    }
+
+    private void validarSku(String sku) {
+        if (sku == null || !FORMATO_SKU.matcher(sku).matches()) {
+            throw new EntradaInvalidaException("SKU invalido na lista de compras");
+        }
+    }
+
+    private void validarQuantidade(Integer quantidade) {
+        if (quantidade == null || quantidade < MIN_QUANTIDADE || quantidade > MAX_QUANTIDADE) {
+            throw new EntradaInvalidaException("quantidade invalida na lista de compras");
         }
     }
 
