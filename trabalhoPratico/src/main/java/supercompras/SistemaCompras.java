@@ -33,12 +33,27 @@ public class SistemaCompras {
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
         validarComprador(compradorId);
-        validarLista(itens);
+        Map<String, Integer> copia = itens == null ? null : copiar(itens);
+        validarLista(copia);
         if (listas.containsKey(compradorId)) {
             throw rejeitar("comprador ja enviou uma lista nesta rodada",
                     "comprador ja enviou uma lista nesta rodada");
         }
-        listas.put(compradorId, itens);
+        listas.put(compradorId, Collections.unmodifiableMap(copia));
+    }
+
+    // Le o mapa recebido uma unica vez. Dai em diante so a copia e usada:
+    // o que e validado e exatamente o que e guardado.
+    private Map<String, Integer> copiar(Map<String, Integer> itens) {
+        try {
+            Map<String, Integer> copia = new LinkedHashMap<>();
+            for (Map.Entry<String, Integer> item : itens.entrySet()) {
+                copia.put(item.getKey(), item.getValue());
+            }
+            return copia;
+        } catch (RuntimeException e) {
+            throw rejeitar("lista ilegivel ou alterada durante a leitura", "lista de compras invalida");
+        }
     }
 
     // RN-01: o id deve casar inteiro com o formato.
