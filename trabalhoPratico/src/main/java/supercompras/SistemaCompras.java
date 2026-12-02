@@ -43,17 +43,25 @@ public class SistemaCompras {
     }
 
     // Le o mapa recebido uma unica vez. Dai em diante so a copia e usada:
-    // o que e validado e exatamente o que e guardado.
+    // o que e validado e exatamente o que e guardado. Para de ler assim que
+    // passa do maximo de itens: um mapa hostil nao prende o sistema num laco.
     private Map<String, Integer> copiar(Map<String, Integer> itens) {
+        Map<String, Integer> copia = new LinkedHashMap<>();
+        int lidos = 0;
         try {
-            Map<String, Integer> copia = new LinkedHashMap<>();
             for (Map.Entry<String, Integer> item : itens.entrySet()) {
+                if (++lidos > MAX_ITENS) {
+                    break;
+                }
                 copia.put(item.getKey(), item.getValue());
             }
-            return copia;
         } catch (RuntimeException e) {
             throw rejeitar("lista ilegivel ou alterada durante a leitura", "lista de compras invalida");
         }
+        if (lidos > MAX_ITENS) {
+            throw rejeitar("tamanho da lista fora do permitido", "lista de compras com tamanho invalido");
+        }
+        return copia;
     }
 
     // RN-01: o id deve casar inteiro com o formato.
