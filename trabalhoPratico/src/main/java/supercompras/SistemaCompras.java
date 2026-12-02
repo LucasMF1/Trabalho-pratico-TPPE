@@ -27,15 +27,20 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
-        if (compradorId == null || !FORMATO_COMPRADOR.matcher(compradorId).matches()) {
-            LOGGER.warning("lista rejeitada: identificador de comprador fora do formato");
-            throw new EntradaInvalidaException("identificador de comprador invalido");
-        }
+        validarComprador(compradorId);
         System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         if (itens == null) {
             return;
         }
         listas.put(compradorId, itens);
+    }
+
+    // RN-01: o id deve casar inteiro com o formato. Log e mensagem fixos, sem repetir a entrada.
+    private void validarComprador(String compradorId) {
+        if (compradorId == null || !FORMATO_COMPRADOR.matcher(compradorId).matches()) {
+            LOGGER.warning("lista rejeitada: identificador de comprador fora do formato");
+            throw new EntradaInvalidaException("identificador de comprador invalido");
+        }
     }
 
     // fecha a rodada: cota, compra e divide
