@@ -1,6 +1,7 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -61,9 +62,12 @@ public class SistemaCompras {
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = nomeVencedor;
         r.protocolo = protocolo;
-        double totalLote = 0;
-        // divide entre os compradores
-        for (String c : listas.keySet()) {
+        BigDecimal totalLote = BigDecimal.ZERO;
+        BigDecimal divisorFrete = BigDecimal.valueOf(listas.size());
+        // divide entre os compradores, em ordem crescente de comprador (RN-09)
+        List<String> compradores = new ArrayList<>(listas.keySet());
+        Collections.sort(compradores);
+        for (String c : compradores) {
             Map<String, Integer> l = listas.get(c);
             Pedido p = new Pedido();
             p.setId(protocolo + "-" + c);
@@ -71,24 +75,26 @@ public class SistemaCompras {
             p.setMercado(nomeVencedor);
             p.setProtocolo(protocolo);
             p.setItens(l);
-            double sub = 0;
+            BigDecimal sub = BigDecimal.ZERO;
             Map<String, BigDecimal> valores = new HashMap<>();
             for (String sku : l.keySet()) {
-                double v = melhorPrecos.get(sku).doubleValue() * l.get(sku);
-                v = Math.round(v * 100) / 100.0;
-                valores.put(sku, BigDecimal.valueOf(v));
-                sub += v;
+                BigDecimal v = melhorPrecos.get(sku).multiply(BigDecimal.valueOf(l.get(sku)))
+                        .setScale(2, RoundingMode.HALF_EVEN);
+                valores.put(sku, v);
+                sub = sub.add(v);
             }
+            sub = sub.setScale(2, RoundingMode.HALF_EVEN);
             p.setValoresPorSku(valores);
-            p.setSubtotal(BigDecimal.valueOf(sub));
-            double f = freteLote.doubleValue() / listas.size();
-            p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
-            p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
-            totalLote += sub + f;
+            p.setSubtotal(sub);
+            BigDecimal f = freteLote.divide(divisorFrete, 2, RoundingMode.HALF_EVEN);
+            p.setFrete(f);
+            BigDecimal tot = sub.add(f).setScale(2, RoundingMode.HALF_EVEN);
+            p.setTotal(tot);
+            totalLote = totalLote.add(tot);
             r.pedidos.add(p);
             repo.salvar(p);
         }
-        r.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
+        r.totalLote = totalLote.setScale(2, RoundingMode.HALF_EVEN);
         listas.clear();
         return r;
     }

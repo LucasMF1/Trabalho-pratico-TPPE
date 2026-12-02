@@ -76,18 +76,6 @@ public class CaracterizacaoRodadaTest {
         assertNull(r.getProtocolo());
     }
 
-    // Hoje o valor monetario sai de double, com escala 1 em vez de 2.
-    @Test
-    public void valorMonetarioSaiComEscalaUm() {
-        MercadoFake m = new MercadoFake("mercado").preco("LEI-0001", "1.00");
-        SistemaCompras s = new SistemaCompras(List.of(m), new RepositorioMemoria());
-        s.receberLista("ana", Map.of("LEI-0001", 2));
-
-        BigDecimal subtotal = s.fecharRodada().getPedidos().get(0).getSubtotal();
-
-        assertEquals(1, subtotal.scale());
-    }
-
     // Hoje o lote soma as quantidades do mesmo SKU de varios compradores.
     @Test
     public void loteSomaQuantidadesDeVariosCompradores() {
