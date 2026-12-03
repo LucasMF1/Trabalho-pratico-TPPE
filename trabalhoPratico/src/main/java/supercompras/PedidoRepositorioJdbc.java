@@ -33,6 +33,17 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     private static final String BUSCAR_ITENS =
             "SELECT sku, quantidade, valor FROM pedido_item WHERE pedido_id = ? ORDER BY sku";
 
+    private static final String ERRO_CRIAR_ESQUEMA = "Falha ao criar o esquema de pedidos.";
+    private static final String ERRO_SALVAR = "Falha ao salvar o pedido.";
+    private static final String ERRO_BUSCAR = "Falha ao buscar os pedidos do comprador.";
+    private static final String ERRO_LER_AUTOCOMMIT = "Falha ao ler o modo de autocommit da conexão.";
+    private static final String ERRO_RESTAURAR_AUTOCOMMIT = "Falha ao restaurar o modo de autocommit da conexão.";
+
+    @FunctionalInterface
+    private interface OperacaoJdbc {
+        void executar() throws SQLException;
+    }
+
     private final Connection conexao;
 
     public PedidoRepositorioJdbc(Connection conexao) {
@@ -40,28 +51,53 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         criarEsquema();
     }
 
+    @Override
+    public void salvar(Pedido pedido) {
+        emTransacao(() -> {
+            inserirPedido(pedido);
+            inserirItens(pedido);
+        }, ERRO_SALVAR);
+    }
+
+    @Override
+    public List<Pedido> buscarPorComprador(String compradorId) {
+        List<Pedido> pedidos = new ArrayList<>();
+        try (PreparedStatement psPedidos = conexao.prepareStatement(BUSCAR_PEDIDOS);
+                PreparedStatement psItens = conexao.prepareStatement(BUSCAR_ITENS)) {
+            psPedidos.setString(1, compradorId);
+            try (ResultSet rs = psPedidos.executeQuery()) {
+                while (rs.next()) {
+                    Pedido pedido = lerPedido(rs);
+                    lerItens(pedido, psItens);
+                    pedidos.add(pedido);
+                }
+            }
+        } catch (SQLException e) {
+            throw new PersistenciaException(ERRO_BUSCAR, e);
+        }
+        return Collections.unmodifiableList(pedidos);
+    }
+
     private void criarEsquema() {
         try (Statement s = conexao.createStatement()) {
             s.execute(CRIAR_TABELA_PEDIDO);
             s.execute(CRIAR_TABELA_ITEM);
         } catch (SQLException e) {
-            throw new PersistenciaException("Falha ao criar o esquema de pedidos.", e);
+            throw new PersistenciaException(ERRO_CRIAR_ESQUEMA, e);
         }
     }
 
-    @Override
-    public void salvar(Pedido pedido) {
+    private void emTransacao(OperacaoJdbc operacao, String mensagemDeErro) {
         boolean autoCommitOriginal = lerAutoCommit();
         Exception falha = null;
         try {
             conexao.setAutoCommit(false);
-            inserirPedido(pedido);
-            inserirItens(pedido);
+            operacao.executar();
             conexao.commit();
         } catch (SQLException e) {
             falha = e;
             desfazer(e);
-            throw new PersistenciaException("Falha ao salvar o pedido.", e);
+            throw new PersistenciaException(mensagemDeErro, e);
         } catch (RuntimeException e) {
             falha = e;
             desfazer(e);
@@ -75,7 +111,26 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         try {
             return conexao.getAutoCommit();
         } catch (SQLException e) {
-            throw new PersistenciaException("Falha ao ler o modo de autocommit da conexão.", e);
+            throw new PersistenciaException(ERRO_LER_AUTOCOMMIT, e);
+        }
+    }
+
+    private void desfazer(Exception falhaOriginal) {
+        try {
+            conexao.rollback();
+        } catch (SQLException e) {
+            falhaOriginal.addSuppressed(e);
+        }
+    }
+
+    private void restaurarAutoCommit(boolean autoCommitOriginal, Exception falhaEmAndamento) {
+        try {
+            conexao.setAutoCommit(autoCommitOriginal);
+        } catch (SQLException e) {
+            if (falhaEmAndamento == null) {
+                throw new PersistenciaException(ERRO_RESTAURAR_AUTOCOMMIT, e);
+            }
+            falhaEmAndamento.addSuppressed(e);
         }
     }
 
@@ -93,76 +148,43 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     }
 
     private void inserirItens(Pedido pedido) throws SQLException {
+        Map<String, BigDecimal> valores = pedido.getValoresPorSku();
         try (PreparedStatement ps = conexao.prepareStatement(INSERIR_ITEM)) {
             for (Map.Entry<String, Integer> item : pedido.getItens().entrySet()) {
+                String sku = item.getKey();
                 ps.setString(1, pedido.getId());
-                ps.setString(2, item.getKey());
+                ps.setString(2, sku);
                 ps.setInt(3, item.getValue());
-                ps.setBigDecimal(4, pedido.getValoresPorSku().get(item.getKey()));
+                ps.setBigDecimal(4, valores.get(sku));
                 ps.executeUpdate();
             }
         }
     }
 
-    private void desfazer(Exception falhaOriginal) {
-        try {
-            conexao.rollback();
-        } catch (SQLException e) {
-            falhaOriginal.addSuppressed(e);
-        }
+    private static Pedido lerPedido(ResultSet rs) throws SQLException {
+        Pedido pedido = new Pedido();
+        pedido.setId(rs.getString("id"));
+        pedido.setCompradorId(rs.getString("comprador_id"));
+        pedido.setMercado(rs.getString("mercado"));
+        pedido.setProtocolo(rs.getString("protocolo"));
+        pedido.setSubtotal(rs.getBigDecimal("subtotal"));
+        pedido.setFrete(rs.getBigDecimal("frete"));
+        pedido.setTotal(rs.getBigDecimal("total"));
+        return pedido;
     }
 
-    private void restaurarAutoCommit(boolean autoCommitOriginal, Exception falhaEmAndamento) {
-        try {
-            conexao.setAutoCommit(autoCommitOriginal);
-        } catch (SQLException e) {
-            if (falhaEmAndamento != null) {
-                falhaEmAndamento.addSuppressed(e);
-            } else {
-                throw new PersistenciaException("Falha ao restaurar o modo de autocommit da conexão.", e);
-            }
-        }
-    }
-
-    @Override
-    public List<Pedido> buscarPorComprador(String compradorId) {
-        List<Pedido> pedidos = new ArrayList<>();
-        try (PreparedStatement psPedidos = conexao.prepareStatement(BUSCAR_PEDIDOS);
-                PreparedStatement psItens = conexao.prepareStatement(BUSCAR_ITENS)) {
-            psPedidos.setString(1, compradorId);
-            try (ResultSet rs = psPedidos.executeQuery()) {
-                while (rs.next()) {
-                    pedidos.add(lerPedido(rs, psItens));
-                }
-            }
-        } catch (SQLException e) {
-            throw new PersistenciaException("Falha ao buscar os pedidos do comprador.", e);
-        }
-        return Collections.unmodifiableList(pedidos);
-    }
-
-    private Pedido lerPedido(ResultSet rs, PreparedStatement psItens) throws SQLException {
-        Pedido p = new Pedido();
-        p.setId(rs.getString("id"));
-        p.setCompradorId(rs.getString("comprador_id"));
-        p.setMercado(rs.getString("mercado"));
-        p.setProtocolo(rs.getString("protocolo"));
-        p.setSubtotal(rs.getBigDecimal("subtotal"));
-        p.setFrete(rs.getBigDecimal("frete"));
-        p.setTotal(rs.getBigDecimal("total"));
-
+    private static void lerItens(Pedido pedido, PreparedStatement psItens) throws SQLException {
         Map<String, Integer> itens = new LinkedHashMap<>();
         Map<String, BigDecimal> valores = new LinkedHashMap<>();
-        psItens.setString(1, p.getId());
-        try (ResultSet ri = psItens.executeQuery()) {
-            while (ri.next()) {
-                String sku = ri.getString("sku");
-                itens.put(sku, ri.getInt("quantidade"));
-                valores.put(sku, ri.getBigDecimal("valor"));
+        psItens.setString(1, pedido.getId());
+        try (ResultSet rs = psItens.executeQuery()) {
+            while (rs.next()) {
+                String sku = rs.getString("sku");
+                itens.put(sku, rs.getInt("quantidade"));
+                valores.put(sku, rs.getBigDecimal("valor"));
             }
         }
-        p.setItens(Collections.unmodifiableMap(itens));
-        p.setValoresPorSku(Collections.unmodifiableMap(valores));
-        return p;
+        pedido.setItens(Collections.unmodifiableMap(itens));
+        pedido.setValoresPorSku(Collections.unmodifiableMap(valores));
     }
 }
