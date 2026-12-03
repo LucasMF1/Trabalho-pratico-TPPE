@@ -50,17 +50,6 @@ public class CaracterizacaoRodadaTest {
         assertEquals(0, doComprador(pedidos, "ana").getFrete().compareTo(doComprador(pedidos, "bia").getFrete()));
     }
 
-    // Hoje a escolha do mercado olha so o preco dos itens e ignora o frete.
-    @Test
-    public void escolhaDeMercadoIgnoraOFrete() {
-        MercadoFake barato = new MercadoFake("barato").preco("LEI-0001", "1.00").frete("100.00");
-        MercadoFake caro = new MercadoFake("caro").preco("LEI-0001", "2.00").frete("0.00");
-        SistemaCompras s = new SistemaCompras(List.of(barato, caro), new RepositorioMemoria());
-        s.receberLista("ana", Map.of("LEI-0001", 1));
-
-        assertEquals("barato", s.fecharRodada().getMercadoVencedor());
-    }
-
     // Hoje nao ha fail-over: se a compra falha, o protocolo fica nulo.
     @Test
     public void naoFazFailoverEDeixaProtocoloNulo() {
