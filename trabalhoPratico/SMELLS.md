@@ -42,4 +42,28 @@ A RN-04 exige desqualificar a cotação com SKU ausente antes de escolher quem r
 | RN-05 · Política de arredondamento ausente | `SistemaCompras.cotarMercado()` | O total usado na comparação não aplica `BigDecimal.setScale(2, RoundingMode.HALF_EVEN)`. | `RN05TotalMercadoTest.aplicaHalfEvenAntesDeResolverEmpate` |
 | RN-06 · Desempate dependente da entrada | `SistemaCompras.fecharRodada()` na condição `cotacao.totalItens() < melhorTotal` | Em igualdade, o primeiro mercado informado permanece vencedor; não há comparação por `nome()` com `String.compareTo`. | `RN06DesempateTest` |
 
-Os testes acima foram adaptados à estrutura atual do repositório: reutilizam `MercadoFake` e `RepositorioMemoria`, mantêm o pacote `supercompras` e usam preços válidos conforme a RN-04 (mínimo de R$ 0,01). Eles devem falhar na implementação atual por motivos de negócio, não por erro de compilação.
+Os testes acima foram adaptados à estrutura atual do repositório: reutilizam `MercadoFake` e `RepositorioMemoria`, mantêm o pacote `supercompras` e usam preços válidos conforme a RN-04 (mínimo de R$ 0,01). Na etapa RED, eles falhavam na implementação legada por motivos de negócio, não por erro de compilação. Após a etapa GREEN, todos passam (seção abaixo).
+
+## RN-05 e RN-06 · Resolução (GREEN)
+
+| Regra | Correção | Onde | Teste que protege |
+|---|---|---|---|
+| RN-05 · Frete fora da comparação | O total da cotação passa a incluir `arredondar(frete)`. | `SistemaCompras.cotarMercado()` | `RN05TotalMercadoTest.consideraFreteNaEscolhaDoMercado` |
+| RN-05 · Sem arredondamento por linha | Cada linha é `arredondar(preço × quantidade do lote)` e o total é a soma das linhas arredondadas, em `BigDecimal`. | `SistemaCompras.cotarMercado()` | `RN05TotalMercadoTest.arredondaCadaLinhaAntesDeSomar` |
+| RN-05 · Política de arredondamento ausente | Novo método `arredondar`, com `setScale(2, RoundingMode.HALF_EVEN)` e constantes `ESCALA_MONETARIA` e `MODO_ARREDONDAMENTO`. | `SistemaCompras.arredondar()` | `RN05TotalMercadoTest.aplicaHalfEvenAntesDeResolverEmpate` |
+| RN-06 · Desempate dependente da entrada | `Cotacao` implementa `Comparable<Cotacao>`: menor total vence e, em empate, menor `nome()` via `String.compareTo`. A escolha usa `compareTo` no lugar de `<` estrito. | `SistemaCompras.fecharRodada()` e `SistemaCompras.Cotacao` | `RN06DesempateTest` |
+
+O teste de caracterização `CaracterizacaoRodadaTest.escolhaDeMercadoIgnoraOFrete` registrava o defeito corrigido e contradizia a RN-05. Por isso foi removido na mesma mudança. Os defeitos de comportamento da seção inicial que ainda valem são os das regras pendentes (RN-01, RN-02, RN-07 e RN-08, entre outras); "escolhe o mercado ignorando o frete" deixou de valer.
+
+### Efeito sobre os smells da tabela inicial
+
+| # | Smell | Situação |
+|---|---|---|
+| 1 | `double` para dinheiro | Parcial. A cotação e a comparação entre mercados usam `BigDecimal`. O fracionamento e os totais em `fecharRodada()` ainda usam `double` (RN-07 e RN-09). |
+| 5 | Números e textos mágicos | Parcial. `999999999` foi removido. O `System.out.println` em `receberLista` permanece (RN-02). |
+| 6 | Comentário que mente | Resolvido. O comentário sobre o frete não existe mais e o frete participa da comparação. |
+| 12 | Código duplicado | Parcial. O arredondamento da cotação está centralizado em `arredondar`. `Math.round(x * 100) / 100.0` ainda se repete em `fecharRodada()` (RN-07 e RN-09). |
+
+### Testes de borda adicionais
+
+`RN05RN06BordasTest` cobre arredondamento `HALF_EVEN` do frete, desempate com três mercados em qualquer ordem, comparação sensível a maiúsculas, mercado desqualificado fora do desempate e menor total vencendo mesmo com nome maior.
