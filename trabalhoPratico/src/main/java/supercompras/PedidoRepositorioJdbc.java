@@ -19,11 +19,11 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     private static final Pattern FORMATO_COMPRADOR = Pattern.compile("[a-z0-9][a-z0-9_.-]{2,29}");
 
     private static final String CRIAR_TABELA_PEDIDO =
-            "CREATE TABLE IF NOT EXISTS pedido (id VARCHAR(200) PRIMARY KEY, comprador_id VARCHAR(100), "
-            + "mercado VARCHAR(200), protocolo VARCHAR(200), subtotal DECIMAL(19,2), frete DECIMAL(19,2), "
+            "CREATE TABLE IF NOT EXISTS pedido (id VARCHAR PRIMARY KEY, comprador_id VARCHAR, "
+            + "mercado VARCHAR, protocolo VARCHAR, subtotal DECIMAL(19,2), frete DECIMAL(19,2), "
             + "total DECIMAL(19,2))";
     private static final String CRIAR_TABELA_ITEM =
-            "CREATE TABLE IF NOT EXISTS pedido_item (pedido_id VARCHAR(200), sku VARCHAR(20), "
+            "CREATE TABLE IF NOT EXISTS pedido_item (pedido_id VARCHAR, sku VARCHAR, "
             + "quantidade INT, valor DECIMAL(19,2))";
     private static final String INSERIR_PEDIDO =
             "INSERT INTO pedido (id, comprador_id, mercado, protocolo, subtotal, frete, total) "
