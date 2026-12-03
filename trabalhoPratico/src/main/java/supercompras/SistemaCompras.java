@@ -216,7 +216,6 @@ public class SistemaCompras {
                 return null;
             }
             Map<String, BigDecimal> precos = new HashMap<>();
-            BigDecimal totalItens = BigDecimal.ZERO;
             for (String sku : lote.keySet()) {
                 BigDecimal preco = precosRecebidos.get(sku);
                 if (preco == null || preco.compareTo(PRECO_MINIMO) < 0) {
@@ -224,18 +223,31 @@ public class SistemaCompras {
                     return null;
                 }
                 precos.put(sku, preco);
-                totalItens = totalItens.add(Moeda.escala(preco.multiply(BigDecimal.valueOf(lote.get(sku)))));
             }
             BigDecimal frete = mercado.frete(lote);
             if (frete == null || frete.signum() < 0) {
                 LOGGER.warning("Cotação desqualificada por frete inválido.");
                 return null;
             }
-            return new Cotacao(nome, Map.copyOf(precos), frete, totalItens.add(Moeda.escala(frete)));
+            return new Cotacao(nome, Map.copyOf(precos), frete, calcularTotal(lote, precos, frete));
         } catch (MercadoIndisponivelException | RuntimeException e) {
             LOGGER.warning("Cotação desqualificada por falha na consulta ao mercado.");
             return null;
         }
+    }
+
+    /**
+     * RN-05: soma, por SKU, de escala(preco x quantidade do lote) mais escala(frete).
+     * O arredondamento e feito linha a linha, nao sobre a soma.
+     */
+    private static BigDecimal calcularTotal(
+            Map<String, Integer> lote, Map<String, BigDecimal> precos, BigDecimal frete) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<String, Integer> linha : lote.entrySet()) {
+            BigDecimal valorDaLinha = precos.get(linha.getKey()).multiply(BigDecimal.valueOf(linha.getValue()));
+            total = total.add(Moeda.escala(valorDaLinha));
+        }
+        return total.add(Moeda.escala(frete));
     }
 
     private record Cotacao(String nome, Map<String, BigDecimal> precos, BigDecimal frete, BigDecimal total)
