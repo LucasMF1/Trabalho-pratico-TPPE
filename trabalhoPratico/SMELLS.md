@@ -62,8 +62,25 @@ O teste de caracterização `CaracterizacaoRodadaTest.escolhaDeMercadoIgnoraOFre
 | 1 | `double` para dinheiro | Parcial. A cotação e a comparação entre mercados usam `BigDecimal`. O fracionamento e os totais em `fecharRodada()` ainda usam `double` (RN-07 e RN-09). |
 | 5 | Números e textos mágicos | Parcial. `999999999` foi removido. O `System.out.println` em `receberLista` permanece (RN-02). |
 | 6 | Comentário que mente | Resolvido. O comentário sobre o frete não existe mais e o frete participa da comparação. |
-| 12 | Código duplicado | Parcial. O arredondamento da cotação está centralizado em `arredondar`. `Math.round(x * 100) / 100.0` ainda se repete em `fecharRodada()` (RN-07 e RN-09). |
+| 12 | Código duplicado | Parcial. A política de arredondamento está centralizada em `Dinheiro.arredondar` e usada por `Cotacao.calcularTotal` (ver seção de refatoração abaixo). `Math.round(x * 100) / 100.0` ainda se repete em `fecharRodada()` (RN-07 e RN-09). |
 
 ### Testes de borda adicionais
 
 `RN05RN06BordasTest` cobre arredondamento `HALF_EVEN` do frete, desempate com três mercados em qualquer ordem, comparação sensível a maiúsculas, mercado desqualificado fora do desempate e menor total vencendo mesmo com nome maior.
+
+## RN-05 e RN-06 · Refatoração (REFACTOR)
+
+Feita após o GREEN, em passos pequenos, com a suíte verde (37 testes) ao final de cada passo e sem alterar nenhum teste.
+
+| # | Refatoração | Onde | Motivo | Testes que protegem |
+|---|---|---|---|---|
+| 1 | Extract Class (com Move Method e Move Field) | Novo `Dinheiro`: `arredondar`, `ESCALA` e `MODO_ARREDONDAMENTO` saem de `SistemaCompras` | A política de arredondamento era responsabilidade misturada em `SistemaCompras`. Fica num ponto único, reutilizável por RN-07 e RN-09 (smell 12). | `RN05TotalMercadoTest.aplicaHalfEvenAntesDeResolverEmpate`, `RN05RN06BordasTest.arredondaOFreteEmHalfEvenAntesDeSomar` |
+| 2 | Move Class | `Cotacao` deixa de ser record privado de `SistemaCompras` e vira arquivo próprio, com o `compareTo` (RN-06) | Reduz o tamanho de `SistemaCompras` e deixa a ordenação visível. | `RN06DesempateTest`, `RN05RN06BordasTest.desempateComTresMercadosIndependeDaOrdem` |
+| 3 | Extract Method | `Cotacao.calcularTotal(lote, precos, frete)`, chamado por `SistemaCompras.cotarMercado()` | A fórmula da RN-05 fica em um só lugar e `cotarMercado()` passa a só validar a cotação. | `RN05TotalMercadoTest.arredondaCadaLinhaAntesDeSomar`, `RN05RN06BordasTest.arredondaCadaLinhaEmVezDeArredondarASoma` |
+
+Decisões de escopo:
+
+- `cotarMercado()` permanece em `SistemaCompras`: `CotacaoTest` observa o log pelo logger dessa classe, e mover o método exigiria alterar o teste, o que um `refactor` não pode fazer.
+- A troca das variáveis temporárias de `fecharRodada()` (`vencedor`, `nomeVencedor`, `melhorPrecos`, `freteLote`) por uma única `Cotacao` com o `Mercado` ficou para a RN-08. O legado, sem nenhum mercado válido, falha de modo específico nesse trecho, e alterá-lo agora mudaria o comportamento.
+
+Lacuna de teste encontrada durante o REFACTOR: ao sabotar a implementação para arredondar só a soma, em vez de cada linha, a suíte continuava verde. O teste `arredondaCadaLinhaAntesDeSomar` só detectava a ausência total de arredondamento, porque na versão sabotada os totais empatavam e o desempate por nome coincidia com o resultado esperado. Foi acrescentado `RN05RN06BordasTest.arredondaCadaLinhaEmVezDeArredondarASoma`, que falha com essa sabotagem. Também foram confirmadas as sabotagens de `HALF_UP` no lugar de `HALF_EVEN`, de frete sem arredondar e de desempate removido: todas derrubam testes.
