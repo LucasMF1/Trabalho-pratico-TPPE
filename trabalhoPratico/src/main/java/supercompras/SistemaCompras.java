@@ -40,13 +40,13 @@ public class SistemaCompras {
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
         String nomeVencedor = null;
-        double melhorTotal = 999999999;
+        Cotacao melhorCotacao = null;
         Map<String, BigDecimal> melhorPrecos = null;
         BigDecimal freteLote = null;
         for (Mercado m : mercados) {
             Cotacao cotacao = cotarMercado(m, lote);
-            if (cotacao != null && cotacao.totalItens() < melhorTotal) {
-                melhorTotal = cotacao.totalItens();
+            if (cotacao != null && (melhorCotacao == null || cotacao.compareTo(melhorCotacao) < 0)) {
+                melhorCotacao = cotacao;
                 vencedor = m;
                 nomeVencedor = cotacao.nome();
                 melhorPrecos = cotacao.precos();
@@ -216,7 +216,7 @@ public class SistemaCompras {
                 return null;
             }
             Map<String, BigDecimal> precos = new HashMap<>();
-            double totalItens = 0;
+            BigDecimal totalItens = BigDecimal.ZERO;
             for (String sku : lote.keySet()) {
                 BigDecimal preco = precosRecebidos.get(sku);
                 if (preco == null || preco.compareTo(PRECO_MINIMO) < 0) {
@@ -224,21 +224,30 @@ public class SistemaCompras {
                     return null;
                 }
                 precos.put(sku, preco);
-                totalItens += preco.doubleValue() * lote.get(sku);
+                totalItens = totalItens.add(Moeda.escala(preco.multiply(BigDecimal.valueOf(lote.get(sku)))));
             }
             BigDecimal frete = mercado.frete(lote);
             if (frete == null || frete.signum() < 0) {
                 LOGGER.warning("Cotação desqualificada por frete inválido.");
                 return null;
             }
-            return new Cotacao(nome, Map.copyOf(precos), frete, totalItens);
+            return new Cotacao(nome, Map.copyOf(precos), frete, totalItens.add(Moeda.escala(frete)));
         } catch (MercadoIndisponivelException | RuntimeException e) {
             LOGGER.warning("Cotação desqualificada por falha na consulta ao mercado.");
             return null;
         }
     }
 
-    private record Cotacao(String nome, Map<String, BigDecimal> precos, BigDecimal frete, double totalItens) {}
+    private record Cotacao(String nome, Map<String, BigDecimal> precos, BigDecimal frete, BigDecimal total)
+        implements Comparable<Cotacao> {
+
+        /** RN-05: menor total vence. RN-06: em empate, menor nome (String.compareTo). */
+        @Override
+        public int compareTo(Cotacao outra) {
+            int porTotal = total.compareTo(outra.total);
+            return porTotal != 0 ? porTotal : nome.compareTo(outra.nome);
+        }
+    }
 
     private record Fracionamento(
             Map<String, Map<String, BigDecimal>> valoresPorComprador,
