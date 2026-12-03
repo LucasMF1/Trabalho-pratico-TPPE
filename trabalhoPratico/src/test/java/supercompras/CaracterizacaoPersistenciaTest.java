@@ -22,42 +22,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-
+import org.junit.function.ThrowingRunnable;
 
 public class CaracterizacaoPersistenciaTest {
 
-    private Pedido pedidoDeAna() {
-        Pedido p = new Pedido();
-        p.setId("PROTO-ana");
-        p.setCompradorId("ana");
-        p.setMercado("mercado");
-        p.setProtocolo("PROTO");
-        p.setItens(Map.of("LEI-0001", 2));
-        p.setValoresPorSku(Map.of("LEI-0001", new BigDecimal("2.00")));
-        p.setSubtotal(new BigDecimal("2.00"));
-        p.setFrete(new BigDecimal("0.00"));
-        p.setTotal(new BigDecimal("2.00"));
-        return p;
-    }
+    private static final String LEITE = "LEI-0001";
+    private static final String ARROZ = "ARR-0002";
+    private static final String FEIJAO = "FEI-0003";
 
-    @Test
-    public void salvarEBuscarDevolveOPedido() throws Exception {
-        try (Connection c = DriverManager.getConnection("jdbc:h2:mem:carac;DB_CLOSE_DELAY=-1")) {
-            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
-            repo.salvar(pedidoDeAna());
-
-            List<Pedido> achados = repo.buscarPorComprador("ana");
-
-            assertEquals(1, achados.size());
-            Pedido p = achados.get(0);
-            assertEquals("mercado", p.getMercado());
-            assertEquals(Integer.valueOf(2), p.getItens().get("LEI-0001"));
-        }
-    }
+    private static final String SQL_ESQUEMA = "create";
+    private static final String SQL_INSERIR_PEDIDO = "insert into pedido";
+    private static final String SQL_INSERIR_ITENS = "insert into pedido_item";
+    private static final String SQL_CONSULTA = "select";
+    private static final String SQL_ITENS = "pedido_item";
 
     private static final AtomicInteger BANCOS = new AtomicInteger();
 
@@ -75,14 +57,239 @@ public class CaracterizacaoPersistenciaTest {
         real.close();
     }
 
-    /** Pedido com dois itens, em mapas mutaveis. */
+    @Test
+    public void salvarEBuscarDevolveOPedido() {
+        PedidoRepositorioJdbc repo = repositorioComPedidosDe("ana");
+
+        List<Pedido> achados = repo.buscarPorComprador("ana");
+
+        assertEquals(1, achados.size());
+        Pedido p = achados.get(0);
+        assertEquals("mercado", p.getMercado());
+        assertEquals(Integer.valueOf(2), p.getItens().get(LEITE));
+    }
+
+    @Test
+    public void getPedidosNaoAceitaAlteracao() {
+        List<Pedido> pedidos = rodadaComDoisCompradores().getPedidos();
+        Pedido primeiro = pedidos.get(0);
+
+        assertImutavel(
+                () -> pedidos.add(primeiro),
+                () -> pedidos.remove(0),
+                () -> pedidos.set(0, primeiro),
+                pedidos::clear);
+    }
+
+    @Test
+    public void getItensNaoAceitaAlteracao() {
+        for (Pedido p : rodadaComDoisCompradores().getPedidos()) {
+            Map<String, Integer> itens = p.getItens();
+            Map.Entry<String, Integer> entrada = itens.entrySet().iterator().next();
+
+            assertImutavel(
+                    () -> itens.put(FEIJAO, 1),
+                    () -> itens.put(LEITE, 999),
+                    () -> itens.remove(LEITE),
+                    () -> entrada.setValue(999),
+                    itens::clear);
+        }
+    }
+
+    @Test
+    public void getValoresPorSkuNaoAceitaAlteracao() {
+        for (Pedido p : rodadaComDoisCompradores().getPedidos()) {
+            Map<String, BigDecimal> valores = p.getValoresPorSku();
+
+            assertImutavel(
+                    () -> valores.put(FEIJAO, new BigDecimal("1.00")),
+                    () -> valores.put(LEITE, new BigDecimal("0.00")),
+                    () -> valores.remove(LEITE),
+                    valores::clear);
+        }
+    }
+
+    @Test
+    public void pedidoLidoDoBancoTemItensEValoresImutaveis() {
+        Pedido p = repositorioComPedidosDe("ana").buscarPorComprador("ana").get(0);
+
+        assertImutavel(
+                () -> p.getItens().put(FEIJAO, 1),
+                () -> p.getValoresPorSku().put(FEIJAO, new BigDecimal("1.00")));
+    }
+
+    @Test
+    public void construtorNaoFechaAConexao() throws SQLException {
+        repositorio();
+
+        assertConexaoContinuaAberta();
+    }
+
+    @Test
+    public void salvarEBuscarNaoFechamAConexao() throws SQLException {
+        repositorioComPedidosDe("ana").buscarPorComprador("ana");
+
+        assertConexaoContinuaAberta();
+    }
+
+    @Test
+    public void falhaAoSalvarNaoFechaAConexao() throws SQLException {
+        salvarAnaFalhando(repositorio(), SQL_INSERIR_ITENS);
+
+        assertConexaoContinuaAberta();
+    }
+
+    @Test
+    public void falhaAoBuscarNaoFechaAConexao() throws SQLException {
+        buscarAnaFalhando(repositorioComPedidosDe("ana"), SQL_CONSULTA);
+
+        assertConexaoContinuaAberta();
+    }
+
+    @Test
+    public void construtorCriaOEsquemaEmBancoVazio() {
+        List<Pedido> achados = repositorioComPedidosDe("ana").buscarPorComprador("ana");
+
+        assertEquals(1, achados.size());
+        Pedido p = achados.get(0);
+        assertEquals(Integer.valueOf(2), p.getItens().get(LEITE));
+        assertEquals(Integer.valueOf(1), p.getItens().get(ARROZ));
+        assertEquals(new BigDecimal("4.00"), p.getValoresPorSku().get(LEITE));
+        assertEquals(new BigDecimal("3.50"), p.getValoresPorSku().get(ARROZ));
+    }
+
+    @Test
+    public void construtorAceitaEsquemaJaExistenteSemPerderDados() {
+        repositorioComPedidosDe("ana");
+
+        PedidoRepositorioJdbc outro = repositorio();
+
+        assertEquals(1, outro.buscarPorComprador("ana").size());
+    }
+
+    @Test
+    public void falhaAoGravarItensDesfazOPedido() {
+        PedidoRepositorioJdbc repo = repositorio();
+
+        salvarAnaFalhando(repo, SQL_INSERIR_ITENS);
+
+        assertTrue("o pedido nao pode ficar gravado sem os itens",
+                repo.buscarPorComprador("ana").isEmpty());
+    }
+
+    @Test
+    public void depoisDeUmaFalhaOMesmoPedidoPodeSerSalvo() {
+        PedidoRepositorioJdbc repo = repositorio();
+        salvarAnaFalhando(repo, SQL_INSERIR_ITENS);
+
+        repo.salvar(pedido("ana"));
+
+        List<Pedido> achados = repo.buscarPorComprador("ana");
+        assertEquals(1, achados.size());
+        assertEquals(2, achados.get(0).getItens().size());
+    }
+
+    @Test
+    public void autocommitLigadoContinuaLigadoAposSalvar() throws SQLException {
+        assertAutocommitPreservado(true, false);
+    }
+
+    @Test
+    public void autocommitLigadoContinuaLigadoAposFalhaAoSalvar() throws SQLException {
+        assertAutocommitPreservado(true, true);
+    }
+
+    @Test
+    public void autocommitDesligadoContinuaDesligadoAposSalvar() throws SQLException {
+        assertAutocommitPreservado(false, false);
+    }
+
+    @Test
+    public void autocommitDesligadoContinuaDesligadoAposFalhaAoSalvar() throws SQLException {
+        assertAutocommitPreservado(false, true);
+    }
+
+    @Test
+    public void falhaNoConstrutorViraPersistenciaException() {
+        assertCausaEhSQLException(construirFalhando());
+    }
+
+    @Test
+    public void falhaAoGravarPedidoViraPersistenciaException() {
+        assertCausaEhSQLException(salvarAnaFalhando(repositorio(), SQL_INSERIR_PEDIDO));
+    }
+
+    @Test
+    public void falhaAoGravarItensViraPersistenciaException() {
+        assertCausaEhSQLException(salvarAnaFalhando(repositorio(), SQL_INSERIR_ITENS));
+    }
+
+    @Test
+    public void pedidoDuplicadoViraPersistenciaException() {
+        PedidoRepositorioJdbc repo = repositorioComPedidosDe("ana");
+
+        PersistenciaException e = assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
+
+        assertCausaEhSQLException(e);
+    }
+
+    @Test
+    public void falhaAoBuscarViraPersistenciaException() {
+        assertCausaEhSQLException(buscarAnaFalhando(repositorioComPedidosDe("ana"), SQL_CONSULTA));
+    }
+
+    @Test
+    public void construtorFechaTodosOsRecursos() {
+        repositorio();
+
+        assertTodosOsRecursosFechados();
+    }
+
+    @Test
+    public void construtorComFalhaFechaTodosOsRecursos() {
+        construirFalhando();
+
+        assertTodosOsRecursosFechados();
+    }
+
+    @Test
+    public void salvarFechaTodosOsRecursos() {
+        repositorioComPedidosDe("ana");
+
+        assertTodosOsRecursosFechados();
+    }
+
+    @Test
+    public void salvarComFalhaNosItensFechaTodosOsRecursos() {
+        salvarAnaFalhando(repositorio(), SQL_INSERIR_ITENS);
+
+        assertTodosOsRecursosFechados();
+    }
+
+    @Test
+    public void buscarFechaTodosOsRecursosInclusiveResultSets() {
+        PedidoRepositorioJdbc repo = repositorioComPedidosDe("ana", "bia");
+
+        repo.buscarPorComprador("ana");
+        repo.buscarPorComprador("ninguem");
+
+        assertTodosOsRecursosFechados();
+    }
+
+    @Test
+    public void buscarComFalhaNaLeituraDosItensFechaTodosOsRecursos() {
+        buscarAnaFalhando(repositorioComPedidosDe("ana"), SQL_ITENS);
+
+        assertTodosOsRecursosFechados();
+    }
+
     private static Pedido pedido(String compradorId) {
         Map<String, Integer> itens = new LinkedHashMap<>();
-        itens.put("LEI-0001", 2);
-        itens.put("ARR-0002", 1);
+        itens.put(LEITE, 2);
+        itens.put(ARROZ, 1);
         Map<String, BigDecimal> valores = new LinkedHashMap<>();
-        valores.put("LEI-0001", new BigDecimal("4.00"));
-        valores.put("ARR-0002", new BigDecimal("3.50"));
+        valores.put(LEITE, new BigDecimal("4.00"));
+        valores.put(ARROZ, new BigDecimal("3.50"));
 
         Pedido p = new Pedido();
         p.setId("PROTO-" + compradorId);
@@ -97,27 +304,73 @@ public class CaracterizacaoPersistenciaTest {
         return p;
     }
 
-    private PedidoRepositorioJdbc repositorio() {
-        return new PedidoRepositorioJdbc(espia.conexao);
-    }
-
-    /** Fecha uma rodada com listas em HashMap (mutavel), para o sistema nao poder devolver o mapa recebido. */
     private static ResultadoRodada rodadaComDoisCompradores() {
         MercadoFake m = new MercadoFake("mercado")
-                .preco("LEI-0001", "1.00")
-                .preco("ARR-0002", "2.00")
+                .preco(LEITE, "1.00")
+                .preco(ARROZ, "2.00")
                 .frete("1.00");
         SistemaCompras s = new SistemaCompras(List.of(m), new RepositorioMemoria());
         Map<String, Integer> listaAna = new HashMap<>();
-        listaAna.put("LEI-0001", 2);
-        listaAna.put("ARR-0002", 1);
+        listaAna.put(LEITE, 2);
+        listaAna.put(ARROZ, 1);
         Map<String, Integer> listaBia = new HashMap<>();
-        listaBia.put("LEI-0001", 3);
+        listaBia.put(LEITE, 3);
         s.receberLista("ana", listaAna);
         s.receberLista("bia", listaBia);
         ResultadoRodada r = s.fecharRodada();
         assertFalse(r.getPedidos().isEmpty());
         return r;
+    }
+
+    private PedidoRepositorioJdbc repositorio() {
+        return new PedidoRepositorioJdbc(espia.conexao);
+    }
+
+    private PedidoRepositorioJdbc repositorioComPedidosDe(String... compradores) {
+        PedidoRepositorioJdbc repo = repositorio();
+        for (String comprador : compradores) {
+            repo.salvar(pedido(comprador));
+        }
+        return repo;
+    }
+
+    private PersistenciaException construirFalhando() {
+        espia.falharQuandoSqlContiver(SQL_ESQUEMA);
+        PersistenciaException e = assertThrows(PersistenciaException.class, this::repositorio);
+        espia.pararDeFalhar();
+        return e;
+    }
+
+    private PersistenciaException salvarAnaFalhando(PedidoRepositorioJdbc repo, String trechoQueFalha) {
+        espia.falharQuandoSqlContiver(trechoQueFalha);
+        PersistenciaException e = assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
+        espia.pararDeFalhar();
+        return e;
+    }
+
+    private PersistenciaException buscarAnaFalhando(PedidoRepositorioJdbc repo, String trechoQueFalha) {
+        espia.falharQuandoSqlContiver(trechoQueFalha);
+        PersistenciaException e = assertThrows(PersistenciaException.class, () -> repo.buscarPorComprador("ana"));
+        espia.pararDeFalhar();
+        return e;
+    }
+
+    private void assertAutocommitPreservado(boolean autoCommit, boolean comFalha) throws SQLException {
+        PedidoRepositorioJdbc repo = repositorio();
+        real.setAutoCommit(autoCommit);
+
+        if (comFalha) {
+            salvarAnaFalhando(repo, SQL_INSERIR_ITENS);
+        } else {
+            repo.salvar(pedido("ana"));
+        }
+
+        assertEquals(autoCommit, real.getAutoCommit());
+    }
+
+    private void assertConexaoContinuaAberta() throws SQLException {
+        assertFalse(espia.conexaoFoiFechada());
+        assertFalse(real.isClosed());
     }
 
     private void assertTodosOsRecursosFechados() {
@@ -130,303 +383,10 @@ public class CaracterizacaoPersistenciaTest {
                 e.getCause() instanceof SQLException);
     }
 
-
-    @Test
-    public void getPedidosNaoAceitaAlteracao() {
-        List<Pedido> pedidos = rodadaComDoisCompradores().getPedidos();
-
-        assertThrows(UnsupportedOperationException.class, () -> pedidos.add(pedidos.get(0)));
-        assertThrows(UnsupportedOperationException.class, () -> pedidos.remove(0));
-        assertThrows(UnsupportedOperationException.class, () -> pedidos.set(0, pedidos.get(0)));
-        assertThrows(UnsupportedOperationException.class, pedidos::clear);
-    }
-
-    @Test
-    public void getItensNaoAceitaAlteracao() {
-        for (Pedido p : rodadaComDoisCompradores().getPedidos()) {
-            Map<String, Integer> itens = p.getItens();
-            Map.Entry<String, Integer> entrada = itens.entrySet().iterator().next();
-
-            assertThrows(UnsupportedOperationException.class, () -> itens.put("FEI-0003", 1));
-            assertThrows(UnsupportedOperationException.class, () -> itens.put("LEI-0001", 999));
-            assertThrows(UnsupportedOperationException.class, () -> itens.remove("LEI-0001"));
-            assertThrows(UnsupportedOperationException.class, () -> entrada.setValue(999));
-            assertThrows(UnsupportedOperationException.class, itens::clear);
+    private static void assertImutavel(ThrowingRunnable... tentativasDeAlteracao) {
+        for (ThrowingRunnable tentativa : tentativasDeAlteracao) {
+            assertThrows(UnsupportedOperationException.class, tentativa);
         }
-    }
-
-    @Test
-    public void getValoresPorSkuNaoAceitaAlteracao() {
-        for (Pedido p : rodadaComDoisCompradores().getPedidos()) {
-            Map<String, BigDecimal> valores = p.getValoresPorSku();
-
-            assertThrows(UnsupportedOperationException.class,
-                    () -> valores.put("FEI-0003", new BigDecimal("1.00")));
-            assertThrows(UnsupportedOperationException.class,
-                    () -> valores.put("LEI-0001", new BigDecimal("0.00")));
-            assertThrows(UnsupportedOperationException.class, () -> valores.remove("LEI-0001"));
-            assertThrows(UnsupportedOperationException.class, valores::clear);
-        }
-    }
-
-    @Test
-    public void pedidoLidoDoBancoTemItensEValoresImutaveis() {
-        PedidoRepositorioJdbc repo = repositorio();
-        repo.salvar(pedido("ana"));
-
-        Pedido p = repo.buscarPorComprador("ana").get(0);
-
-        assertThrows(UnsupportedOperationException.class, () -> p.getItens().put("FEI-0003", 1));
-        assertThrows(UnsupportedOperationException.class,
-                () -> p.getValoresPorSku().put("FEI-0003", new BigDecimal("1.00")));
-    }
-
-
-    @Test
-    public void construtorNaoFechaAConexao() throws SQLException {
-        repositorio();
-
-        assertFalse(espia.conexaoFoiFechada());
-        assertFalse(real.isClosed());
-    }
-
-    @Test
-    public void salvarEBuscarNaoFechamAConexao() throws SQLException {
-        PedidoRepositorioJdbc repo = repositorio();
-        repo.salvar(pedido("ana"));
-        repo.buscarPorComprador("ana");
-
-        assertFalse(espia.conexaoFoiFechada());
-        assertFalse(real.isClosed());
-    }
-
-    @Test
-    public void falhaAoSalvarNaoFechaAConexao() throws SQLException {
-        PedidoRepositorioJdbc repo = repositorio();
-        espia.falharQuandoSqlContiver("insert into pedido_item");
-
-        assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-
-        assertFalse(espia.conexaoFoiFechada());
-        assertFalse(real.isClosed());
-    }
-
-    @Test
-    public void falhaAoBuscarNaoFechaAConexao() throws SQLException {
-        PedidoRepositorioJdbc repo = repositorio();
-        repo.salvar(pedido("ana"));
-        espia.falharQuandoSqlContiver("select");
-
-        assertThrows(PersistenciaException.class, () -> repo.buscarPorComprador("ana"));
-
-        assertFalse(espia.conexaoFoiFechada());
-        assertFalse(real.isClosed());
-    }
-
-
-    @Test
-    public void construtorCriaOEsquemaEmBancoVazio() {
-        PedidoRepositorioJdbc repo = repositorio();
-        repo.salvar(pedido("ana"));
-
-        List<Pedido> achados = repo.buscarPorComprador("ana");
-
-        assertEquals(1, achados.size());
-        Pedido p = achados.get(0);
-        assertEquals(Integer.valueOf(2), p.getItens().get("LEI-0001"));
-        assertEquals(Integer.valueOf(1), p.getItens().get("ARR-0002"));
-        assertEquals(new BigDecimal("4.00"), p.getValoresPorSku().get("LEI-0001"));
-        assertEquals(new BigDecimal("3.50"), p.getValoresPorSku().get("ARR-0002"));
-    }
-
-    @Test
-    public void construtorAceitaEsquemaJaExistenteSemPerderDados() {
-        repositorio().salvar(pedido("ana"));
-
-        PedidoRepositorioJdbc outro = repositorio();
-
-        assertEquals(1, outro.buscarPorComprador("ana").size());
-    }
-
-
-    @Test
-    public void falhaAoGravarItensDesfazOPedido() {
-        PedidoRepositorioJdbc repo = repositorio();
-        espia.falharQuandoSqlContiver("insert into pedido_item");
-
-        assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-        espia.pararDeFalhar();
-
-        assertTrue("o pedido nao pode ficar gravado sem os itens",
-                repo.buscarPorComprador("ana").isEmpty());
-    }
-
-    @Test
-    public void depoisDeUmaFalhaOMesmoPedidoPodeSerSalvo() {
-        PedidoRepositorioJdbc repo = repositorio();
-        espia.falharQuandoSqlContiver("insert into pedido_item");
-        assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-        espia.pararDeFalhar();
-
-        repo.salvar(pedido("ana"));
-
-        List<Pedido> achados = repo.buscarPorComprador("ana");
-        assertEquals(1, achados.size());
-        assertEquals(2, achados.get(0).getItens().size());
-    }
-
-
-    @Test
-    public void autocommitLigadoContinuaLigadoAposSalvar() throws SQLException {
-        PedidoRepositorioJdbc repo = repositorio();
-        real.setAutoCommit(true);
-
-        repo.salvar(pedido("ana"));
-
-        assertTrue(real.getAutoCommit());
-    }
-
-    @Test
-    public void autocommitLigadoContinuaLigadoAposFalhaAoSalvar() throws SQLException {
-        PedidoRepositorioJdbc repo = repositorio();
-        real.setAutoCommit(true);
-        espia.falharQuandoSqlContiver("insert into pedido_item");
-
-        assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-
-        assertTrue(real.getAutoCommit());
-    }
-
-    @Test
-    public void autocommitDesligadoContinuaDesligadoAposSalvar() throws SQLException {
-        PedidoRepositorioJdbc repo = repositorio();
-        real.setAutoCommit(false);
-
-        repo.salvar(pedido("ana"));
-
-        assertFalse(real.getAutoCommit());
-    }
-
-    @Test
-    public void autocommitDesligadoContinuaDesligadoAposFalhaAoSalvar() throws SQLException {
-        PedidoRepositorioJdbc repo = repositorio();
-        real.setAutoCommit(false);
-        espia.falharQuandoSqlContiver("insert into pedido_item");
-
-        assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-
-        assertFalse(real.getAutoCommit());
-    }
-
-
-    @Test
-    public void falhaNoConstrutorViraPersistenciaException() {
-        espia.falharQuandoSqlContiver("create");
-
-        PersistenciaException e = assertThrows(PersistenciaException.class, this::repositorio);
-
-        assertCausaEhSQLException(e);
-    }
-
-    @Test
-    public void falhaAoGravarPedidoViraPersistenciaException() {
-        PedidoRepositorioJdbc repo = repositorio();
-        espia.falharQuandoSqlContiver("insert into pedido");
-
-        PersistenciaException e = assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-
-        assertCausaEhSQLException(e);
-    }
-
-    @Test
-    public void falhaAoGravarItensViraPersistenciaException() {
-        PedidoRepositorioJdbc repo = repositorio();
-        espia.falharQuandoSqlContiver("insert into pedido_item");
-
-        PersistenciaException e = assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-
-        assertCausaEhSQLException(e);
-    }
-
-    @Test
-    public void pedidoDuplicadoViraPersistenciaException() {
-        PedidoRepositorioJdbc repo = repositorio();
-        repo.salvar(pedido("ana"));
-
-        PersistenciaException e = assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-
-        assertCausaEhSQLException(e);
-    }
-
-    @Test
-    public void falhaAoBuscarViraPersistenciaException() {
-        PedidoRepositorioJdbc repo = repositorio();
-        repo.salvar(pedido("ana"));
-        espia.falharQuandoSqlContiver("select");
-
-        PersistenciaException e = assertThrows(PersistenciaException.class,
-                () -> repo.buscarPorComprador("ana"));
-
-        assertCausaEhSQLException(e);
-    }
-
-
-    @Test
-    public void construtorFechaTodosOsRecursos() {
-        repositorio();
-
-        assertTodosOsRecursosFechados();
-    }
-
-    @Test
-    public void construtorComFalhaFechaTodosOsRecursos() {
-        espia.falharQuandoSqlContiver("create");
-
-        assertThrows(PersistenciaException.class, this::repositorio);
-
-        assertTodosOsRecursosFechados();
-    }
-
-    @Test
-    public void salvarFechaTodosOsRecursos() {
-        PedidoRepositorioJdbc repo = repositorio();
-
-        repo.salvar(pedido("ana"));
-
-        assertTodosOsRecursosFechados();
-    }
-
-    @Test
-    public void salvarComFalhaNosItensFechaTodosOsRecursos() {
-        PedidoRepositorioJdbc repo = repositorio();
-        espia.falharQuandoSqlContiver("insert into pedido_item");
-
-        assertThrows(PersistenciaException.class, () -> repo.salvar(pedido("ana")));
-
-        assertTodosOsRecursosFechados();
-    }
-
-    @Test
-    public void buscarFechaTodosOsRecursosInclusiveResultSets() {
-        PedidoRepositorioJdbc repo = repositorio();
-        repo.salvar(pedido("ana"));
-        repo.salvar(pedido("bia"));
-
-        repo.buscarPorComprador("ana");
-        repo.buscarPorComprador("ninguem");
-
-        assertTodosOsRecursosFechados();
-    }
-
-    @Test
-    public void buscarComFalhaNaLeituraDosItensFechaTodosOsRecursos() {
-        PedidoRepositorioJdbc repo = repositorio();
-        repo.salvar(pedido("ana"));
-        espia.falharQuandoSqlContiver("pedido_item");
-
-        assertThrows(PersistenciaException.class, () -> repo.buscarPorComprador("ana"));
-
-        assertTodosOsRecursosFechados();
     }
 
     private static final class ConexaoEspia {
@@ -443,33 +403,32 @@ public class CaracterizacaoPersistenciaTest {
 
             @Override
             public String toString() {
-                return tipo + (sql == null ? "" : "[" + sql + "]");
+                return sql == null ? tipo : tipo + "[" + sql + "]";
             }
         }
+
+        final Connection conexao;
 
         private final Connection alvo;
         private final List<Recurso> recursos = new ArrayList<>();
         private String trechoQueFalha;
-        private int fechamentosDaConexao;
-
-        final Connection conexao;
+        private boolean conexaoFechada;
 
         ConexaoEspia(Connection alvo) {
             this.alvo = alvo;
             this.conexao = criarProxy(Connection.class, this::interceptarConexao);
         }
 
-        /** A partir de agora, todo SQL executado que contenha o trecho lanca SQLException. */
         void falharQuandoSqlContiver(String trecho) {
-            this.trechoQueFalha = normalizar(trecho);
+            trechoQueFalha = normalizar(trecho);
         }
 
         void pararDeFalhar() {
-            this.trechoQueFalha = null;
+            trechoQueFalha = null;
         }
 
         boolean conexaoFoiFechada() {
-            return fechamentosDaConexao > 0;
+            return conexaoFechada;
         }
 
         int quantidadeDeRecursos() {
@@ -477,83 +436,76 @@ public class CaracterizacaoPersistenciaTest {
         }
 
         List<String> recursosAbertos() {
-            List<String> abertos = new ArrayList<>();
-            for (Recurso r : recursos) {
-                if (!r.fechado) {
-                    abertos.add(r.toString());
-                }
-            }
-            return abertos;
+            return recursos.stream()
+                    .filter(r -> !r.fechado)
+                    .map(Recurso::toString)
+                    .collect(Collectors.toList());
         }
 
         private Object interceptarConexao(Object proxy, Method metodo, Object[] args) throws Throwable {
             if (metodo.getName().equals("close")) {
-                fechamentosDaConexao++;
+                conexaoFechada = true;
             }
             Object resultado = chamar(alvo, metodo, args);
-            if (resultado instanceof Statement) {
-                String sql = metodo.getName().startsWith("prepare") ? (String) args[0] : null;
-                Recurso recurso = registrar(metodo.getReturnType().getSimpleName(), sql);
-                return criarProxy(metodo.getReturnType(),
-                        new EspiaoDeStatement((Statement) resultado, recurso, sql));
+            if (!(resultado instanceof Statement)) {
+                return resultado;
             }
-            return resultado;
+            String sql = metodo.getName().startsWith("prepare") ? (String) args[0] : null;
+            Recurso recurso = registrar(metodo.getReturnType().getSimpleName(), sql);
+            return criarProxy(metodo.getReturnType(), new EspiaoDeStatement((Statement) resultado, recurso));
+        }
+
+        private Object envolverResultSet(ResultSet alvoRs, String sql) {
+            Recurso recurso = registrar("ResultSet", sql);
+            return criarProxy(ResultSet.class, (proxy, metodo, args) -> {
+                if (metodo.getName().equals("close")) {
+                    recurso.fechado = true;
+                }
+                return chamar(alvoRs, metodo, args);
+            });
         }
 
         private final class EspiaoDeStatement implements InvocationHandler {
             private final Statement alvoStatement;
             private final Recurso recurso;
-            private final String sqlPreparado;
             private final List<String> lote = new ArrayList<>();
 
-            EspiaoDeStatement(Statement alvoStatement, Recurso recurso, String sqlPreparado) {
+            EspiaoDeStatement(Statement alvoStatement, Recurso recurso) {
                 this.alvoStatement = alvoStatement;
                 this.recurso = recurso;
-                this.sqlPreparado = sqlPreparado;
             }
 
             @Override
             public Object invoke(Object proxy, Method metodo, Object[] args) throws Throwable {
                 String nome = metodo.getName();
+                String sqlDoArgumento = args != null && args.length > 0 && args[0] instanceof String
+                        ? (String) args[0] : null;
                 if (nome.equals("close")) {
                     recurso.fechado = true;
                 } else if (nome.equals("getConnection")) {
                     return conexao;
-                } else if (nome.equals("addBatch") && args != null && args.length == 1
-                        && args[0] instanceof String) {
-                    lote.add((String) args[0]);
+                } else if (nome.equals("addBatch") && sqlDoArgumento != null) {
+                    lote.add(sqlDoArgumento);
                 } else if (nome.equals("clearBatch")) {
                     lote.clear();
                 } else if (nome.startsWith("execute")) {
-                    injetarFalhaSeNecessario(args);
+                    injetarFalhaSeNecessario(sqlDoArgumento);
                 }
                 Object resultado = chamar(alvoStatement, metodo, args);
-                if (resultado instanceof ResultSet) {
-                    Recurso rs = registrar("ResultSet", recurso.sql);
-                    ResultSet alvoRs = (ResultSet) resultado;
-                    return criarProxy(ResultSet.class, (p, m, a) -> {
-                        if (m.getName().equals("close")) {
-                            rs.fechado = true;
-                        }
-                        return chamar(alvoRs, m, a);
-                    });
-                }
-                return resultado;
+                return resultado instanceof ResultSet
+                        ? envolverResultSet((ResultSet) resultado, recurso.sql)
+                        : resultado;
             }
 
-            private void injetarFalhaSeNecessario(Object[] args) throws SQLException {
+            private void injetarFalhaSeNecessario(String sqlDoArgumento) throws SQLException {
                 if (trechoQueFalha == null) {
                     return;
                 }
                 List<String> executados = new ArrayList<>(lote);
-                if (sqlPreparado != null) {
-                    executados.add(sqlPreparado);
-                }
-                if (args != null && args.length > 0 && args[0] instanceof String) {
-                    executados.add((String) args[0]);
-                }
+                executados.add(recurso.sql);
+                executados.add(sqlDoArgumento);
                 for (String sql : executados) {
-                    if (normalizar(sql).contains(trechoQueFalha)) {
+                    if (sql != null && normalizar(sql).contains(trechoQueFalha)) {
                         throw new SQLException("falha injetada pelo teste");
                     }
                 }
@@ -561,9 +513,9 @@ public class CaracterizacaoPersistenciaTest {
         }
 
         private Recurso registrar(String tipo, String sql) {
-            Recurso r = new Recurso(tipo, sql);
-            recursos.add(r);
-            return r;
+            Recurso recurso = new Recurso(tipo, sql);
+            recursos.add(recurso);
+            return recurso;
         }
 
         private static <T> T criarProxy(Class<T> tipo, InvocationHandler handler) {
@@ -579,7 +531,6 @@ public class CaracterizacaoPersistenciaTest {
             }
         }
 
-        
         private static String normalizar(String sql) {
             return sql.toLowerCase(Locale.ROOT).replace("\"", "").replace("`", "").replaceAll("\\s+", " ");
         }
