@@ -24,11 +24,13 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
-        System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
-        if (itens == null) {
-            return;
+        ValidadorEntrada.validarComprador(compradorId);
+        Map<String, Integer> lista = ValidadorEntrada.validarLista(itens);
+        if (listas.containsKey(compradorId)) {
+            throw ValidadorEntrada.rejeitar("comprador ja enviou uma lista nesta rodada",
+                    "comprador ja enviou uma lista nesta rodada");
         }
-        listas.put(compradorId, itens);
+        listas.put(compradorId, lista);
     }
 
     // fecha a rodada: cota, compra e divide

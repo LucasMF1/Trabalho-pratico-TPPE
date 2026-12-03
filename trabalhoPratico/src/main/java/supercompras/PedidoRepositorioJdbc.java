@@ -12,8 +12,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 public class PedidoRepositorioJdbc implements PedidoRepositorio {
+
+    private static final Pattern FORMATO_COMPRADOR = Pattern.compile("[a-z0-9][a-z0-9_.-]{2,29}");
 
     private static final String CRIAR_TABELA_PEDIDO =
             "CREATE TABLE IF NOT EXISTS pedido (id VARCHAR(200) PRIMARY KEY, comprador_id VARCHAR(100), "
@@ -62,6 +65,9 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     @Override
     public List<Pedido> buscarPorComprador(String compradorId) {
         List<Pedido> pedidos = new ArrayList<>();
+        if (!compradorValido(compradorId)) {
+            return Collections.unmodifiableList(pedidos);
+        }
         try (PreparedStatement psPedidos = conexao.prepareStatement(BUSCAR_PEDIDOS);
                 PreparedStatement psItens = conexao.prepareStatement(BUSCAR_ITENS)) {
             psPedidos.setString(1, compradorId);
@@ -186,5 +192,9 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         }
         pedido.setItens(Collections.unmodifiableMap(itens));
         pedido.setValoresPorSku(Collections.unmodifiableMap(valores));
+    }
+
+    private static boolean compradorValido(String compradorId) {
+        return compradorId != null && FORMATO_COMPRADOR.matcher(compradorId).matches();
     }
 }
