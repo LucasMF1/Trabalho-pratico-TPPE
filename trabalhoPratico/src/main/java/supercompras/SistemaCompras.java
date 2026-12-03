@@ -1,7 +1,6 @@
 package supercompras;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -12,8 +11,6 @@ import java.util.logging.Logger;
 public class SistemaCompras {
     private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
     private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
-    private static final int ESCALA_MONETARIA = 2;
-    private static final RoundingMode MODO_ARREDONDAMENTO = RoundingMode.HALF_EVEN;
 
     public List<Mercado> mercados;
     public PedidoRepositorio repo;
@@ -124,7 +121,6 @@ public class SistemaCompras {
                 return null;
             }
             Map<String, BigDecimal> precos = new HashMap<>();
-            BigDecimal totalItens = BigDecimal.ZERO;
             for (String sku : lote.keySet()) {
                 BigDecimal preco = precosRecebidos.get(sku);
                 if (preco == null || preco.compareTo(PRECO_MINIMO) < 0) {
@@ -132,32 +128,16 @@ public class SistemaCompras {
                     return null;
                 }
                 precos.put(sku, preco);
-                totalItens = totalItens.add(arredondar(preco.multiply(BigDecimal.valueOf(lote.get(sku)))));
             }
             BigDecimal frete = mercado.frete(lote);
             if (frete == null || frete.signum() < 0) {
                 LOGGER.warning("Cotação desqualificada por frete inválido.");
                 return null;
             }
-            BigDecimal total = totalItens.add(arredondar(frete));
-            return new Cotacao(nome, Map.copyOf(precos), frete, total);
+            return new Cotacao(nome, Map.copyOf(precos), frete, Cotacao.calcularTotal(lote, precos, frete));
         } catch (MercadoIndisponivelException | RuntimeException e) {
             LOGGER.warning("Cotação desqualificada por falha na consulta ao mercado.");
             return null;
-        }
-    }
-
-    private static BigDecimal arredondar(BigDecimal valor) {
-        return valor.setScale(ESCALA_MONETARIA, MODO_ARREDONDAMENTO);
-    }
-
-    /** Ordem natural: menor total vence (RN-05); empate resolvido pelo menor nome (RN-06). */
-    private record Cotacao(String nome, Map<String, BigDecimal> precos, BigDecimal frete, BigDecimal total)
-            implements Comparable<Cotacao> {
-        @Override
-        public int compareTo(Cotacao outra) {
-            int porTotal = total.compareTo(outra.total);
-            return porTotal != 0 ? porTotal : nome.compareTo(outra.nome);
         }
     }
 }
