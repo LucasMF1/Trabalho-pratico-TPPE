@@ -37,43 +37,60 @@ public class SistemaCompras {
     public ResultadoRodada fecharRodada() {
         contador++;
         Map<String, Integer> lote = montarLote();
-        // pede cotacao pra todo mundo
-        Mercado vencedor = null;
-        String nomeVencedor = null;
-        Cotacao melhorCotacao = null;
-        Map<String, BigDecimal> melhorPrecos = null;
-        BigDecimal freteLote = null;
-        for (Mercado m : mercados) {
-            Cotacao cotacao = cotarMercado(m, lote);
-            if (cotacao != null && (melhorCotacao == null || cotacao.compareTo(melhorCotacao) < 0)) {
-                melhorCotacao = cotacao;
-                vencedor = m;
-                nomeVencedor = cotacao.nome();
-                melhorPrecos = cotacao.precos();
-                freteLote = cotacao.frete();
-            }
+        List<Cotacao> cotacoesValidas = coletarCotacoesValidas(lote);
+        if (cotacoesValidas.isEmpty()) {
+            throw new SemCotacaoValidaException("nenhuma cotacao valida");
         }
-        // compra
-        String protocolo = null;
-        try {
-            protocolo = vencedor.comprar(lote, melhorPrecos);
-        } catch (Exception e) {
-            e.printStackTrace();
+        Collections.sort(cotacoesValidas);
+
+        Cotacao comprada = comprarComFailover(lote, cotacoesValidas);
+        if (comprada == null) {
+            throw new CompraNaoRealizadaException("nenhuma compra realizada");
         }
+
         List<String> compradores = compradoresOrdenados();
-        Fracionamento fracionamento = fracionar(lote, melhorPrecos, freteLote, compradores);
+        Fracionamento fracionamento = fracionar(lote, comprada.precos(), comprada.frete(), compradores);
 
         ResultadoRodada r = new ResultadoRodada();
-        r.mercadoVencedor = nomeVencedor;
-        r.protocolo = protocolo;
+        r.mercadoVencedor = comprada.nome();
+        r.protocolo = comprada.protocolo();
         r.totalLote = fracionamento.totalLote();
         for (String c : compradores) {
-            Pedido p = montarPedido(c, protocolo, nomeVencedor, fracionamento);
+            Pedido p = montarPedido(c, comprada.protocolo(), comprada.nome(), fracionamento);
             r.pedidos.add(p);
             repo.salvar(p);
         }
         listas.clear();
         return r;
+    }
+
+    private List<Cotacao> coletarCotacoesValidas(Map<String, Integer> lote) {
+        List<Cotacao> validas = new ArrayList<>();
+        for (Mercado m : mercados) {
+            Cotacao cotacao = cotarMercado(m, lote);
+            if (cotacao != null) {
+                validas.add(cotacao);
+            }
+        }
+        return validas;
+    }
+
+    /**
+     * RN-08: tenta comprar na ordem da menor para a maior cotação.
+     * RuntimeException / protocolo inválido → próximo; Error propaga.
+     */
+    private Cotacao comprarComFailover(Map<String, Integer> lote, List<Cotacao> cotacoesValidas) {
+        for (Cotacao cotacao : cotacoesValidas) {
+            try {
+                String protocolo = cotacao.mercado().comprar(lote, cotacao.precos());
+                if (protocolo != null && !protocolo.isBlank()) {
+                    return cotacao.comProtocolo(protocolo);
+                }
+            } catch (MercadoIndisponivelException | RuntimeException e) {
+                // fail-over: tenta a próxima cotação válida
+            }
+        }
+        return null;
     }
 
     private List<String> compradoresOrdenados() {
@@ -229,7 +246,7 @@ public class SistemaCompras {
                 LOGGER.warning("Cotação desqualificada por frete inválido.");
                 return null;
             }
-            return new Cotacao(nome, Map.copyOf(precos), frete, calcularTotal(lote, precos, frete));
+            return new Cotacao(mercado, nome, Map.copyOf(precos), frete, calcularTotal(lote, precos, frete), null);
         } catch (MercadoIndisponivelException | RuntimeException e) {
             LOGGER.warning("Cotação desqualificada por falha na consulta ao mercado.");
             return null;
@@ -250,14 +267,23 @@ public class SistemaCompras {
         return total.add(Moeda.escala(frete));
     }
 
-    private record Cotacao(String nome, Map<String, BigDecimal> precos, BigDecimal frete, BigDecimal total)
-        implements Comparable<Cotacao> {
+    private record Cotacao(
+            Mercado mercado,
+            String nome,
+            Map<String, BigDecimal> precos,
+            BigDecimal frete,
+            BigDecimal total,
+            String protocolo) implements Comparable<Cotacao> {
 
         /** RN-05: menor total vence. RN-06: em empate, menor nome (String.compareTo). */
         @Override
         public int compareTo(Cotacao outra) {
             int porTotal = total.compareTo(outra.total);
             return porTotal != 0 ? porTotal : nome.compareTo(outra.nome);
+        }
+
+        Cotacao comProtocolo(String protocoloCompra) {
+            return new Cotacao(mercado, nome, precos, frete, total, protocoloCompra);
         }
     }
 
