@@ -71,7 +71,11 @@ public class SistemaCompras {
         for (String c : compradores) {
             Pedido p = montarPedido(c, protocolo, nomeVencedor, fracionamento);
             r.pedidos.add(p);
-            repo.salvar(p);
+            try{
+            	repo.salvar(p);
+            } catch(PersistenciaException pe){
+            	
+            }
         }
         listas.clear();
         return r;
