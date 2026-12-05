@@ -146,8 +146,8 @@ public class RN10fimRodadaPersistenciaTest{
 		);
 		
 		s.receberLista("ana", compras);
-		s.receberLista("bia", compras);
-		s.receberLista("cel", compras);
+		s.receberLista("bea", compras);
+		s.receberLista("clo", compras);
 		s.receberLista("dia", compras);
 		s.receberLista("ema", compras);
 		
@@ -161,8 +161,8 @@ public class RN10fimRodadaPersistenciaTest{
 		}
 		
 		assertEquals(compras, s.repo.buscarPorComprador("ana").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("bia").size());
-		assertEquals(compras, s.repo.buscarPorComprador("cel").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("bea").size());
+		assertEquals(compras, s.repo.buscarPorComprador("clo").get(0).getItens());
 		assertEquals(0, s.repo.buscarPorComprador("dia").size());
 		assertEquals(compras, s.repo.buscarPorComprador("ema").get(0).getItens());
 	}
@@ -196,14 +196,14 @@ public class RN10fimRodadaPersistenciaTest{
 			assertEquals(3, pe.getSuppressed().length);
 		}
 		
-		assertEquals(0, s.repo.buscarPorComprador("ana").size());
-		assertEquals(compras, s.repo.buscarPorComprador("bea").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("clo").size());
-		assertEquals(compras, s.repo.buscarPorComprador("dia").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("ema").size());
-		assertEquals(compras, s.repo.buscarPorComprador("fal").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("gil").size());
-		assertEquals(compras, s.repo.buscarPorComprador("hil").get(0).getItens());
+		assertEquals(compras, s.repo.buscarPorComprador("ana").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("bea").size());
+		assertEquals(compras, s.repo.buscarPorComprador("clo").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("dia").size());
+		assertEquals(compras, s.repo.buscarPorComprador("ema").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("fal").size());
+		assertEquals(compras, s.repo.buscarPorComprador("gil").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("hil").size());
 	}
 	
 	@Test
@@ -237,15 +237,15 @@ public class RN10fimRodadaPersistenciaTest{
 			assertEquals(4, pe.getSuppressed().length);
 		}
 		
-		assertEquals(0, s.repo.buscarPorComprador("ana").size());
-		assertEquals(compras, s.repo.buscarPorComprador("bea").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("clo").size());
-		assertEquals(compras, s.repo.buscarPorComprador("dia").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("ema").size());
-		assertEquals(compras, s.repo.buscarPorComprador("fal").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("gil").size());
-		assertEquals(compras, s.repo.buscarPorComprador("hil").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("irm").size());
-		assertEquals(compras, s.repo.buscarPorComprador("jak").get(0).getItens());
+		assertEquals(compras, s.repo.buscarPorComprador("ana").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("bea").size());
+		assertEquals(compras, s.repo.buscarPorComprador("clo").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("dia").size());
+		assertEquals(compras, s.repo.buscarPorComprador("ema").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("fal").size());
+		assertEquals(compras, s.repo.buscarPorComprador("gil").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("hil").size());
+		assertEquals(compras, s.repo.buscarPorComprador("irm").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("jak").size());
 	}
 }
