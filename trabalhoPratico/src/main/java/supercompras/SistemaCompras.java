@@ -68,16 +68,21 @@ public class SistemaCompras {
         r.mercadoVencedor = nomeVencedor;
         r.protocolo = protocolo;
         r.totalLote = fracionamento.totalLote();
+        PersistenciaException erroDuranteSalvamento = null;
         for (String c : compradores) {
             Pedido p = montarPedido(c, protocolo, nomeVencedor, fracionamento);
             r.pedidos.add(p);
             try{
             	repo.salvar(p);
             } catch(PersistenciaException pe){
-            	
+            	if(erroDuranteSalvamento == null)
+            		erroDuranteSalvamento = pe;
             }
         }
         listas.clear();
+        
+        if(erroDuranteSalvamento != null) throw new PersistenciaException(
+        		erroDuranteSalvamento.getMessage(), erroDuranteSalvamento);
         return r;
     }
 
