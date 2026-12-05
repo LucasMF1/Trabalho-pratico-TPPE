@@ -74,9 +74,15 @@ public class SistemaCompras {
             r.pedidos.add(p);
             try{
             	repo.salvar(p);
-            } catch(PersistenciaException pe){
+            } catch(Exception e){
             	if(erroDuranteSalvamento == null)
-            		erroDuranteSalvamento = pe;
+            		erroDuranteSalvamento = new PersistenciaException(
+            				"Compra referente ao pedido de protocolo " +
+        	    			p.getProtocolo() + " e mercado " +
+        	    			p.getMercado()   + " nao foi salvo.",
+        	    			e);
+            	else
+            		erroDuranteSalvamento.addSuppressed(e);
             }
         }
         listas.clear();
