@@ -11,7 +11,7 @@ package supercompras;
 class RepositorioMemoriaFalho extends RepositorioMemoria{
 
     private int mod = 0;
-    static int counter = 0;
+    private int counter = 0; //i hate java so much its unreal
     RepositorioMemoriaFalho(int mod){ this.mod = mod;}
     
     void leituraDeveFalhar(Pedido pedido) throws PersistenciaException {
@@ -34,7 +34,7 @@ class RepositorioMemoriaFalho extends RepositorioMemoria{
     		leituraDeveFalhar(pedido);
     		salvos.add(pedido);
     	} catch( PersistenciaException pe){
-    		throw pe; //if caught, throws this doubles and passes to the next freak.
+    		throw pe; //if caught, throws. Double down and pass it to the next freak.
     	}
     	
     }
