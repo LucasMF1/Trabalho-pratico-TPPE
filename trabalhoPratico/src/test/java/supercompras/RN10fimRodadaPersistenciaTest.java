@@ -30,19 +30,7 @@ import org.junit.Test;
  * 
  * 
  */
-public class RN10fimRodadaPersistencia {
-	
-	//utilidade da suite ListaUnicaPorRodadaTest
-	//será útil aqui também, mas declarada como private na classe.
-	// Como não sou codeowner daquele trecho, vamos copiar e colocar aqui.
-	private static Pedido pedidoDe(List<Pedido> pedidos, String compradorId) {
-        for (Pedido p : pedidos) {
-            if (p.getCompradorId().equals(compradorId)) {
-                return p;
-            }
-        }
-        throw new AssertionError("sem pedido para " + compradorId);
-    }
+public class RN10fimRodadaPersistenciaTest{
 	
 	private String geraSku(int id){
 		String skuInicial = "LEI-";
