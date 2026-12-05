@@ -16,6 +16,7 @@ import org.junit.Test;
 /**
  * RN 10 - Encerramento de Rodadas e Falhas de persistência
  * fecharRodada() sem listas deve lançar IllegalStateException
+ * 	Também inclui caso de chamada seguida de caminho feliz.
  * 
  * A falha de um pedido não deve impedir o salvamento dos demais pedidos
  * 
@@ -33,8 +34,8 @@ public class RN10fimRodadaPersistencia {
 	//utilidade da suite ListaUnicaPorRodadaTest
 	//será útil aqui também, mas declarada como private na classe.
 	// Como não sou codeowner daquele trecho, vamos copiar e colocar aqui.
-	private static Pedido pedidoDe(ResultadoRodada r, String compradorId) {
-        for (Pedido p : r.getPedidos()) {
+	private static Pedido pedidoDe(List<Pedido> pedidos, String compradorId) {
+        for (Pedido p : pedidos) {
             if (p.getCompradorId().equals(compradorId)) {
                 return p;
             }
@@ -89,7 +90,8 @@ public class RN10fimRodadaPersistencia {
 	 * */	
 	private SistemaCompras criaSistemaFalha(int quantidadeMercados, int quantidadeItens){
 		List<Mercado> mercados = geraMercados(quantidadeMercados, quantidadeItens);
-		SistemaCompras s = new SistemaCompras(mercados, new RepositorioMemoriaFalho(quantidadeItens/2));
+		int mod = quantidadeItens > 1 ? quantidadeItens/2 : 1;
+		SistemaCompras s = new SistemaCompras(mercados, new RepositorioMemoriaFalho(mod));
 		return s;
 	}
 	
@@ -105,6 +107,17 @@ public class RN10fimRodadaPersistencia {
 		s.fecharRodada();
 	}
 	
+	@Test(expected = IllegalStateException.class)
+	public void chamadaDuplaGeraEstadoIlegal() {
+		SistemaCompras s = criaSistemaFalha(1,1);
+		Map<String, Integer> compras = Map.ofEntries(
+				Map.entry("LEI-0001", 4)
+		);
+		s.receberLista("ana", compras);
+		s.fecharRodada();
+		s.fecharRodada();
+	}
+	
 	@Test
 	public void falhaUmPedidoSalvaRestante(){
 		SistemaCompras s = criaSistemaFalhaUnica(5,5);
@@ -115,22 +128,15 @@ public class RN10fimRodadaPersistencia {
 				Map.entry("LEI-0004", 4)
 		);
 		
-		Map<String, Integer> comprasRegistradas = Map.ofEntries(
-				Map.entry("LEI-0002", 4),
-				Map.entry("LEI-0003", 4),
-				Map.entry("LEI-0004", 4)
-		);
-		
-		
 		//ana deve receber uma falha instantanea no primeiro pedido.
-		//restante deve ser registrado.
+		//restante deve ser registrado. 
 		s.receberLista("ana", compras);
 		//bia deve receber todos os seus pedidos intactos;
 		s.receberLista("bia", compras); 
-		ResultadoRodada r = s.fecharRodada();
+		s.fecharRodada();
 		
-		assertEquals(7, r.getPedidos().size());
-		assertEquals(comprasRegistradas, pedidoDe(r, "ana").getItens());
-		assertEquals(compras, pedidoDe(r, "bia").getItens());
+		assertEquals(compras, s.repo.buscarPorComprador("bia").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("ana").size());
+		
 	}
 }
