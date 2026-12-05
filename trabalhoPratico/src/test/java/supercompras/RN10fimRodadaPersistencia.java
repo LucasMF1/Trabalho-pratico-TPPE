@@ -134,7 +134,16 @@ public class RN10fimRodadaPersistencia {
 		s.receberLista("ana", compras);
 		//bia deve receber todos os seus pedidos intactos;
 		s.receberLista("bia", compras); 
-		s.fecharRodada();
+		
+		PersistenciaException esperado = null;
+		try{
+			s.fecharRodada();
+		} catch(PersistenciaException pe){
+			esperado = pe;//ok! Comportamento esperado.
+		}
+		
+		if(esperado == null) fail("Exceção PersistenciaException esperada do método"
+				+ " fecharRodada não foi lançada.");
 		
 		assertEquals(compras, s.repo.buscarPorComprador("bia").get(0).getItens());
 		assertEquals(0, s.repo.buscarPorComprador("ana").size());	
@@ -148,14 +157,12 @@ public class RN10fimRodadaPersistencia {
 				Map.entry("LEI-0002", 4)
 		);
 		
-		//ana deve receber uma falha instantanea no primeiro pedido.
-		//restante deve ser registrado. 
 		s.receberLista("ana", compras);
-		//bia deve receber todos os seus pedidos intactos;
 		s.receberLista("bia", compras);
 		s.receberLista("cel", compras);
 		s.receberLista("dia", compras);
 		s.receberLista("ema", compras);
+		
 		//se apenas uma exceção for lançada, então um try catch deve funcionar perfeitamente.
 		PersistenciaException esperado = null;
 		try{
@@ -163,6 +170,7 @@ public class RN10fimRodadaPersistencia {
 		} catch(PersistenciaException pe){
 			esperado = pe;//ok! Comportamento esperado.
 		}
+		
 		if(esperado == null) fail("Exceção PersistenciaException esperada do método"
 				+ " fecharRodada não foi lançada.");
 		
