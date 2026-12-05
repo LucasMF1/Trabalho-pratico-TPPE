@@ -1,6 +1,7 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -90,7 +91,7 @@ public class RN10fimRodadaPersistencia {
 	 * */	
 	private SistemaCompras criaSistemaFalha(int quantidadeMercados, int quantidadeItens){
 		List<Mercado> mercados = geraMercados(quantidadeMercados, quantidadeItens);
-		int mod = quantidadeItens > 1 ? quantidadeItens/2 : 1;
+		int mod = quantidadeItens > 1 ? quantidadeItens : 1;
 		SistemaCompras s = new SistemaCompras(mercados, new RepositorioMemoriaFalho(mod));
 		return s;
 	}
@@ -103,7 +104,7 @@ public class RN10fimRodadaPersistencia {
 
 	@Test(expected = IllegalStateException.class)
 	public void semListaGeraEstadoIlegal() {
-		SistemaCompras s = criaSistemaFalha(1,1);
+		SistemaCompras s = criaSistemaFalha(1,1);   
 		s.fecharRodada();
 	}
 	
@@ -136,7 +137,34 @@ public class RN10fimRodadaPersistencia {
 		s.fecharRodada();
 		
 		assertEquals(compras, s.repo.buscarPorComprador("bia").get(0).getItens());
-		assertEquals(0, s.repo.buscarPorComprador("ana").size());
+		assertEquals(0, s.repo.buscarPorComprador("ana").size());	
+	}
+	
+	@Test
+	public void falhaVariosPedidosGeraExcecaoUnica(){
+		SistemaCompras s = criaSistemaFalha(5,2);
+		Map<String, Integer> compras = Map.ofEntries(
+				Map.entry("LEI-0001", 4),
+				Map.entry("LEI-0002", 4)
+		);
+		
+		//ana deve receber uma falha instantanea no primeiro pedido.
+		//restante deve ser registrado. 
+		s.receberLista("ana", compras);
+		//bia deve receber todos os seus pedidos intactos;
+		s.receberLista("bia", compras);
+		s.receberLista("cel", compras);
+		s.receberLista("dia", compras);
+		s.receberLista("ema", compras);
+		//se apenas uma exceção for lançada, então um try catch deve funcionar perfeitamente.
+		PersistenciaException esperado = null;
+		try{
+			s.fecharRodada();
+		} catch(PersistenciaException pe){
+			esperado = pe;//ok! Comportamento esperado.
+		}
+		if(esperado == null) fail("Exceção PersistenciaException esperada do método"
+				+ " fecharRodada não foi lançada.");
 		
 	}
 }
