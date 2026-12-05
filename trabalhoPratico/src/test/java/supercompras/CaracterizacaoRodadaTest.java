@@ -1,7 +1,6 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -51,9 +50,9 @@ public class CaracterizacaoRodadaTest {
         assertEquals(0, doComprador(pedidos, "bia").getFrete().compareTo(new BigDecimal("2.25")));
     }
 
-    // Hoje nao ha fail-over: se a compra falha, o protocolo fica nulo.
+    // RN-08: se a compra do mais barato falha, faz fail-over para o próximo.
     @Test
-    public void naoFazFailoverEDeixaProtocoloNulo() {
+    public void fazFailoverQuandoCompraDoMaisBaratoFalha() {
         MercadoFake barato = new MercadoFake("a").preco("LEI-0001", "1.00");
         barato.erroCompra = new MercadoIndisponivelException("fora do ar");
         MercadoFake caro = new MercadoFake("b").preco("LEI-0001", "2.00");
@@ -62,8 +61,8 @@ public class CaracterizacaoRodadaTest {
 
         ResultadoRodada r = s.fecharRodada();
 
-        assertEquals("a", r.getMercadoVencedor());
-        assertNull(r.getProtocolo());
+        assertEquals("b", r.getMercadoVencedor());
+        assertEquals("PROTO", r.getProtocolo());
     }
 
     // Hoje o lote soma as quantidades do mesmo SKU de varios compradores.
