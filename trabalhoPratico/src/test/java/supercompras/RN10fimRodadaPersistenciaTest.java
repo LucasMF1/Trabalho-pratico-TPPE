@@ -138,7 +138,7 @@ public class RN10fimRodadaPersistenciaTest{
 	}
 	
 	@Test
-	public void falhaVariosPedidosGeraExcecaoUnica(){
+	public void falhaVariosPedidosGeraExcecaoUnica1(){
 		SistemaCompras s = criaSistemaFalha(5,2);
 		Map<String, Integer> compras = Map.ofEntries(
 				Map.entry("LEI-0001", 4),
@@ -152,15 +152,100 @@ public class RN10fimRodadaPersistenciaTest{
 		s.receberLista("ema", compras);
 		
 		//se apenas uma exceção for lançada, então um try catch deve funcionar perfeitamente.
-		PersistenciaException esperado = null;
 		try{
 			s.fecharRodada();
+			fail("Exceção PersistenciaException esperada do método"
+					+ " fecharRodada não foi lançada.");
 		} catch(PersistenciaException pe){
-			esperado = pe;//ok! Comportamento esperado.
+			assertEquals(1, pe.getSuppressed().length);
 		}
 		
-		if(esperado == null) fail("Exceção PersistenciaException esperada do método"
-				+ " fecharRodada não foi lançada.");
+		assertEquals(compras, s.repo.buscarPorComprador("ana").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("bia").size());
+		assertEquals(compras, s.repo.buscarPorComprador("cel").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("dia").size());
+		assertEquals(compras, s.repo.buscarPorComprador("ema").get(0).getItens());
+	}
+	
+	@Test
+	public void falhaVariosPedidosGeraExcecaoUnica2(){
+		SistemaCompras s = criaSistemaFalha(5,2);
+		Map<String, Integer> compras = Map.ofEntries(
+				Map.entry("LEI-0001", 4),
+				Map.entry("LEI-0002", 4)
+		);
 		
+		s.receberLista("ana", compras);
+		s.receberLista("bea", compras); //fail -> thrown
+		s.receberLista("clo", compras);
+		s.receberLista("dia", compras); //fail -> sup
+		s.receberLista("ema", compras);
+		s.receberLista("fal", compras); //sup
+		s.receberLista("gil", compras);
+		s.receberLista("hil", compras); //sup
+		
+		
+		
+		//se apenas uma exceção for lançada, então um try catch deve funcionar perfeitamente.
+		
+		try{
+			s.fecharRodada();
+			fail("Exceção PersistenciaException esperada do método"
+					+ " fecharRodada não foi lançada.");
+		} catch(PersistenciaException pe){
+			assertEquals(3, pe.getSuppressed().length);
+		}
+		
+		assertEquals(0, s.repo.buscarPorComprador("ana").size());
+		assertEquals(compras, s.repo.buscarPorComprador("bea").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("clo").size());
+		assertEquals(compras, s.repo.buscarPorComprador("dia").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("ema").size());
+		assertEquals(compras, s.repo.buscarPorComprador("fal").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("gil").size());
+		assertEquals(compras, s.repo.buscarPorComprador("hil").get(0).getItens());
+	}
+	
+	@Test
+	public void falhaVariosPedidosGeraExcecaoUnica3(){
+		SistemaCompras s = criaSistemaFalha(5,2);
+		Map<String, Integer> compras = Map.ofEntries(
+				Map.entry("LEI-0001", 4),
+				Map.entry("LEI-0002", 4)
+		);
+		
+		s.receberLista("ana", compras);
+		s.receberLista("bea", compras); //fail -> thrown
+		s.receberLista("clo", compras);
+		s.receberLista("dia", compras); //fail -> sup
+		s.receberLista("ema", compras);
+		s.receberLista("fal", compras); //sup
+		s.receberLista("gil", compras);
+		s.receberLista("hil", compras); //sup
+		s.receberLista("irm", compras);
+		s.receberLista("jak", compras); //sup
+		
+		
+		
+		
+		//se apenas uma exceção for lançada, então um try catch deve funcionar perfeitamente.
+		try{
+			s.fecharRodada();
+			fail("Exceção PersistenciaException esperada do método"
+					+ " fecharRodada não foi lançada.");
+		} catch(PersistenciaException pe){
+			assertEquals(4, pe.getSuppressed().length);
+		}
+		
+		assertEquals(0, s.repo.buscarPorComprador("ana").size());
+		assertEquals(compras, s.repo.buscarPorComprador("bea").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("clo").size());
+		assertEquals(compras, s.repo.buscarPorComprador("dia").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("ema").size());
+		assertEquals(compras, s.repo.buscarPorComprador("fal").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("gil").size());
+		assertEquals(compras, s.repo.buscarPorComprador("hil").get(0).getItens());
+		assertEquals(0, s.repo.buscarPorComprador("irm").size());
+		assertEquals(compras, s.repo.buscarPorComprador("jak").get(0).getItens());
 	}
 }

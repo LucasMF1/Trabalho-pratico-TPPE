@@ -34,7 +34,7 @@ class RepositorioMemoriaFalho extends RepositorioMemoria{
     		leituraDeveFalhar(pedido);
     		salvos.add(pedido);
     	} catch( PersistenciaException pe){
-    		throw pe; //if caught, throws this doubles and passes to the next freak.
+    		throw pe; //if caught, throws. Double down and pass it to the next freak.
     	}
     	
     }
