@@ -1,7 +1,5 @@
 package supercompras;
 
-import java.util.ArrayList;
-import java.util.List;
 
 /** Dublê de repositório em memória para testar sem banco.
  *  Versão que lança ao menos uma exceção PersistenciaException
@@ -14,18 +12,19 @@ class RepositorioMemoriaFalho extends RepositorioMemoria{
 
     private int mod = 0;
     static int counter = 0;
-    
     RepositorioMemoriaFalho(int mod){ this.mod = mod;}
     
     void leituraDeveFalhar(Pedido pedido) throws PersistenciaException {
-    	if(counter%mod == 0 && mod > 1){
-    		throw new PersistenciaException(
-    			"Compra referente ao pedido de protocolo " +
-    			pedido.getProtocolo() + " e mercado " +
-    			pedido.getMercado()   + " nao foi salvo.",
-    			new RuntimeException()
-    		);
-    	};
+    	//counter%mod seems to cause arithexcept when mod = 0;
+    	if(mod > 1)
+	    	if(counter%mod == 0){
+	    		throw new PersistenciaException(
+	    			"Compra referente ao pedido de protocolo " +
+	    			pedido.getProtocolo() + " e mercado " +
+	    			pedido.getMercado()   + " nao foi salvo.",
+	    			new RuntimeException()
+	    		);
+	    	};
     }
     
     @Override
@@ -70,6 +69,6 @@ class RepositorioMemoriaFalhaUnica extends RepositorioMemoria{
     	} catch( PersistenciaException pe){
     		throw pe; //if caught, throws this doubles and passes to the next freak.
     	}
-    	
+    		
     }
 }
