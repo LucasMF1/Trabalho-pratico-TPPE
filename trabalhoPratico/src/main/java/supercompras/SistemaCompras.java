@@ -35,7 +35,8 @@ public class SistemaCompras {
 
     // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
-        contador++;
+        if(listas.size() == 0) throw new IllegalStateException("Nenhuma lista registrada no sistema de compras.");
+    	contador++;
         Map<String, Integer> lote = montarLote();
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
