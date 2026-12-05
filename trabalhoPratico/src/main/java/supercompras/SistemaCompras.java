@@ -35,7 +35,8 @@ public class SistemaCompras {
 
     // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
-        contador++;
+        if(listas.size() == 0) throw new IllegalStateException("Nenhuma lista registrada no sistema de compras.");
+    	contador++;
         Map<String, Integer> lote = montarLote();
         Cotacao comprada = selecionarCompraComFailover(lote);
         return encerrarRodadaComSucesso(lote, comprada);
@@ -96,12 +97,21 @@ public class SistemaCompras {
         r.mercadoVencedor = comprada.nome();
         r.protocolo = comprada.protocolo();
         r.totalLote = fracionamento.totalLote();
+        PersistenciaException erroDuranteSalvamento = null;
         for (String c : compradores) {
             Pedido p = montarPedido(c, comprada.protocolo(), comprada.nome(), fracionamento);
             r.pedidos.add(p);
-            repo.salvar(p);
+            try{
+            	repo.salvar(p);
+            } catch(PersistenciaException pe){
+            	if(erroDuranteSalvamento == null)
+            		erroDuranteSalvamento = pe;
+            }
         }
         listas.clear();
+        
+        if(erroDuranteSalvamento != null) throw new PersistenciaException(
+        		erroDuranteSalvamento.getMessage(), erroDuranteSalvamento);
         return r;
     }
 
