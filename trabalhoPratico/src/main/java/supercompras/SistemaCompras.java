@@ -37,17 +37,58 @@ public class SistemaCompras {
     public ResultadoRodada fecharRodada() {
         contador++;
         Map<String, Integer> lote = montarLote();
-        List<Cotacao> cotacoesValidas = coletarCotacoesValidas(lote);
-        if (cotacoesValidas.isEmpty()) {
+        Cotacao comprada = selecionarCompraComFailover(lote);
+        return encerrarRodadaComSucesso(lote, comprada);
+    }
+
+    /** RN-08: obtém cotações válidas ordenadas e realiza a compra com fail-over. */
+    private Cotacao selecionarCompraComFailover(Map<String, Integer> lote) {
+        List<Cotacao> cotacoes = cotacoesValidasOrdenadas(lote);
+        if (cotacoes.isEmpty()) {
             throw new SemCotacaoValidaException("nenhuma cotacao valida");
         }
-        Collections.sort(cotacoesValidas);
-
-        Cotacao comprada = comprarComFailover(lote, cotacoesValidas);
+        Cotacao comprada = tentarComprasEmOrdem(lote, cotacoes);
         if (comprada == null) {
             throw new CompraNaoRealizadaException("nenhuma compra realizada");
         }
+        return comprada;
+    }
 
+    private List<Cotacao> cotacoesValidasOrdenadas(Map<String, Integer> lote) {
+        List<Cotacao> validas = new ArrayList<>();
+        for (Mercado m : mercados) {
+            Cotacao cotacao = cotarMercado(m, lote);
+            if (cotacao != null) {
+                validas.add(cotacao);
+            }
+        }
+        Collections.sort(validas);
+        return validas;
+    }
+
+    /**
+     * RN-08: tenta comprar na ordem da menor para a maior cotação.
+     * RuntimeException / protocolo inválido → próximo; Error propaga.
+     */
+    private Cotacao tentarComprasEmOrdem(Map<String, Integer> lote, List<Cotacao> cotacoesValidas) {
+        for (Cotacao cotacao : cotacoesValidas) {
+            try {
+                String protocolo = cotacao.mercado().comprar(lote, cotacao.precos());
+                if (protocoloValido(protocolo)) {
+                    return cotacao.comProtocolo(protocolo);
+                }
+            } catch (MercadoIndisponivelException | RuntimeException e) {
+                // fail-over: tenta a próxima cotação válida
+            }
+        }
+        return null;
+    }
+
+    private static boolean protocoloValido(String protocolo) {
+        return protocolo != null && !protocolo.isBlank();
+    }
+
+    private ResultadoRodada encerrarRodadaComSucesso(Map<String, Integer> lote, Cotacao comprada) {
         List<String> compradores = compradoresOrdenados();
         Fracionamento fracionamento = fracionar(lote, comprada.precos(), comprada.frete(), compradores);
 
@@ -62,35 +103,6 @@ public class SistemaCompras {
         }
         listas.clear();
         return r;
-    }
-
-    private List<Cotacao> coletarCotacoesValidas(Map<String, Integer> lote) {
-        List<Cotacao> validas = new ArrayList<>();
-        for (Mercado m : mercados) {
-            Cotacao cotacao = cotarMercado(m, lote);
-            if (cotacao != null) {
-                validas.add(cotacao);
-            }
-        }
-        return validas;
-    }
-
-    /**
-     * RN-08: tenta comprar na ordem da menor para a maior cotação.
-     * RuntimeException / protocolo inválido → próximo; Error propaga.
-     */
-    private Cotacao comprarComFailover(Map<String, Integer> lote, List<Cotacao> cotacoesValidas) {
-        for (Cotacao cotacao : cotacoesValidas) {
-            try {
-                String protocolo = cotacao.mercado().comprar(lote, cotacao.precos());
-                if (protocolo != null && !protocolo.isBlank()) {
-                    return cotacao.comProtocolo(protocolo);
-                }
-            } catch (MercadoIndisponivelException | RuntimeException e) {
-                // fail-over: tenta a próxima cotação válida
-            }
-        }
-        return null;
     }
 
     private List<String> compradoresOrdenados() {
