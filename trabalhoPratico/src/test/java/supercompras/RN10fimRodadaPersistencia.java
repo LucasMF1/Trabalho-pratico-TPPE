@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+
 import org.junit.Test;
 
 /**
@@ -28,6 +29,18 @@ import org.junit.Test;
  * 
  */
 public class RN10fimRodadaPersistencia {
+	
+	//utilidade da suite ListaUnicaPorRodadaTest
+	//será útil aqui também, mas declarada como private na classe.
+	// Como não sou codeowner daquele trecho, vamos copiar e colocar aqui.
+	private static Pedido pedidoDe(ResultadoRodada r, String compradorId) {
+        for (Pedido p : r.getPedidos()) {
+            if (p.getCompradorId().equals(compradorId)) {
+                return p;
+            }
+        }
+        throw new AssertionError("sem pedido para " + compradorId);
+    }
 	
 	private String geraSku(int id){
 		String skuInicial = "LEI-";
@@ -60,19 +73,64 @@ public class RN10fimRodadaPersistencia {
 		return mercados;
 	}
 	
-	
-	private SistemaCompras criaSistema(int quantidadeMercados, int quantidadeItens){
+	/* criaSistemaFalha:
+	 * 
+	 * cria um objeto SistemaCompras com uma determinada quantidade de mercados e 
+	 * cada mercado com uma determinada quantidade de itens.
+	 * 
+	 * SistemaCompras receberá PersistenciaException sempre que o número de pedidos registrado
+	 * for divisível pela quantidade de Itens por mercado.
+	 * 
+	 * Mantenha o seguinte em mente ao utilizar a função: 
+	 * 1. Passar uma quantidade de itens menor que 2 desabilita a funcionalidade de erros
+	 * do objeto RepositorioMemoriaFalho (0/2 = 1/2 = 0). 
+	 * 
+	 * 2. Quantidades negativas pode gerar comportamento não documentado.
+	 * */	
+	private SistemaCompras criaSistemaFalha(int quantidadeMercados, int quantidadeItens){
 		List<Mercado> mercados = geraMercados(quantidadeMercados, quantidadeItens);
-		//ao contrário de C++, acessa por referência por padrão!
 		SistemaCompras s = new SistemaCompras(mercados, new RepositorioMemoriaFalho(quantidadeItens/2));
+		return s;
+	}
+	
+	private SistemaCompras criaSistemaFalhaUnica(int quantidadeMercados, int quantidadeItens){
+		List<Mercado> mercados = geraMercados(quantidadeMercados, quantidadeItens);
+		SistemaCompras s = new SistemaCompras(mercados, new RepositorioMemoriaFalhaUnica());
 		return s;
 	}
 
 	@Test(expected = IllegalStateException.class)
 	public void semListaGeraEstadoIlegal() {
-		SistemaCompras s = criaSistema(1,1);
+		SistemaCompras s = criaSistemaFalha(1,1);
 		s.fecharRodada();
 	}
 	
-
+	@Test
+	public void falhaUmPedidoSalvaRestante(){
+		SistemaCompras s = criaSistemaFalhaUnica(5,5);
+		Map<String, Integer> compras = Map.ofEntries(
+				Map.entry("LEI-0001", 4),
+				Map.entry("LEI-0002", 4),
+				Map.entry("LEI-0003", 4),
+				Map.entry("LEI-0004", 4)
+		);
+		
+		Map<String, Integer> comprasRegistradas = Map.ofEntries(
+				Map.entry("LEI-0002", 4),
+				Map.entry("LEI-0003", 4),
+				Map.entry("LEI-0004", 4)
+		);
+		
+		
+		//ana deve receber uma falha instantanea no primeiro pedido.
+		//restante deve ser registrado.
+		s.receberLista("ana", compras);
+		//bia deve receber todos os seus pedidos intactos;
+		s.receberLista("bia", compras); 
+		ResultadoRodada r = s.fecharRodada();
+		
+		assertEquals(7, r.getPedidos().size());
+		assertEquals(comprasRegistradas, pedidoDe(r, "ana").getItens());
+		assertEquals(compras, pedidoDe(r, "bia").getItens());
+	}
 }

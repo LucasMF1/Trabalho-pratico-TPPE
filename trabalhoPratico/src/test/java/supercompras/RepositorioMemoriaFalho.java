@@ -40,3 +40,36 @@ class RepositorioMemoriaFalho extends RepositorioMemoria{
     	
     }
 }
+
+/** Dublê de repositório em memória para testar sem banco.
+ *  Versão que lança EXATAMENTE uma ÚNICA exceção PersistenciaException
+ *  durante salvamento para averiguar compleção da rn10
+ *  
+ *  */
+class RepositorioMemoriaFalhaUnica extends RepositorioMemoria{
+	
+	private int falhou = 0;
+    
+    void leituraDeveFalhar(Pedido pedido) throws PersistenciaException {
+    	if(falhou == 0){
+    		falhou++;
+    		throw new PersistenciaException(
+    			"Compra referente ao pedido de protocolo " +
+    			pedido.getProtocolo() + " e mercado " +
+    			pedido.getMercado()   + " nao foi salvo.",
+    			new RuntimeException()
+    		);
+    	};
+    }
+    
+    @Override
+    public void salvar(Pedido pedido) throws PersistenciaException {
+    	try{
+    		leituraDeveFalhar(pedido);
+    		salvos.add(pedido);
+    	} catch( PersistenciaException pe){
+    		throw pe; //if caught, throws this doubles and passes to the next freak.
+    	}
+    	
+    }
+}
