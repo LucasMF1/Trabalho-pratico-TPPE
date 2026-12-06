@@ -1,74 +1,49 @@
 package supercompras;
 
+/**
+ * Dublê de repositório em memória que falha o salvamento de alguns pedidos,
+ * para exercitar a RN-10 (falha de persistência durante o encerramento).
+ *
+ * A mensagem da falha é genérica de propósito: quem anexa o protocolo e o
+ * nome do mercado à exceção final é o SistemaCompras, não o repositório.
+ *
+ * Falha a cada "intervalo"-ésimo salvamento; intervalo menor que 2 desliga a
+ * falha. O contador é de instância, para não vazar estado entre os testes.
+ */
+class RepositorioMemoriaFalho extends RepositorioMemoria {
 
-/** Dublê de repositório em memória para testar sem banco.
- *  Versão que lança ao menos uma exceção PersistenciaException
- *   durante salvamento para averiguar compleção da rn10
- *  
- *  mod < 1 desabilita leitura falha.
- *  Do contrário, falha em counters múltiplos da leitura.
- *  */
-class RepositorioMemoriaFalho extends RepositorioMemoria{
+    private final int intervalo;
+    private int salvamentos = 0;
 
-    private int mod = 0;
-    static int counter = 0;
-    RepositorioMemoriaFalho(int mod){ this.mod = mod;}
-    
-    void leituraDeveFalhar(Pedido pedido) throws PersistenciaException {
-    	//counter%mod seems to cause arithexcept when mod = 0;
-    	if(mod > 1)
-	    	if(counter%mod == 0){
-	    		throw new PersistenciaException(
-	    			"Compra referente ao pedido de protocolo " +
-	    			pedido.getProtocolo() + " e mercado " +
-	    			pedido.getMercado()   + " nao foi salvo.",
-	    			new RuntimeException()
-	    		);
-	    	};
+    RepositorioMemoriaFalho(int intervalo) {
+        this.intervalo = intervalo;
     }
-    
+
     @Override
     public void salvar(Pedido pedido) throws PersistenciaException {
-    	counter++;
-    	try{
-    		leituraDeveFalhar(pedido);
-    		salvos.add(pedido);
-    	} catch( PersistenciaException pe){
-    		throw pe; //if caught, throws this doubles and passes to the next freak.
-    	}
-    	
+        salvamentos++;
+        if (intervalo >= 2 && salvamentos % intervalo == 0) {
+            throw new PersistenciaException("falha simulada de persistencia", new RuntimeException("io"));
+        }
+        salvos.add(pedido);
     }
 }
 
-/** Dublê de repositório em memória para testar sem banco.
- *  Versão que lança EXATAMENTE uma ÚNICA exceção PersistenciaException
- *  durante salvamento para averiguar compleção da rn10
- *  
- *  */
-class RepositorioMemoriaFalhaUnica extends RepositorioMemoria{
-	
-	private int falhou = 0;
-    
-    void leituraDeveFalhar(Pedido pedido) throws PersistenciaException {
-    	if(falhou == 0){
-    		falhou++;
-    		throw new PersistenciaException(
-    			"Compra referente ao pedido de protocolo " +
-    			pedido.getProtocolo() + " e mercado " +
-    			pedido.getMercado()   + " nao foi salvo.",
-    			new RuntimeException()
-    		);
-    	};
-    }
-    
+/**
+ * Dublê de repositório em memória que falha exatamente o primeiro salvamento
+ * e salva todos os demais pedidos, para checar que a falha de um pedido não
+ * impede o salvamento dos outros (RN-10).
+ */
+class RepositorioMemoriaFalhaUnica extends RepositorioMemoria {
+
+    private boolean jaFalhou = false;
+
     @Override
     public void salvar(Pedido pedido) throws PersistenciaException {
-    	try{
-    		leituraDeveFalhar(pedido);
-    		salvos.add(pedido);
-    	} catch( PersistenciaException pe){
-    		throw pe; //if caught, throws this doubles and passes to the next freak.
-    	}
-    		
+        if (!jaFalhou) {
+            jaFalhou = true;
+            throw new PersistenciaException("falha simulada de persistencia", new RuntimeException("io"));
+        }
+        salvos.add(pedido);
     }
 }
