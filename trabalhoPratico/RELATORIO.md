@@ -10,7 +10,7 @@
 | João Victor Mello da Costa Bruno | 232027485 | @Chaotzuu |
 | Ana Luiza Pfeilsticker | 222015060 | @ana-pfeilsticker |
 | Eric Akio Lages Nishimura | 190105895 | @eric-kingu |
-| Nathan |  | @Nathan-bs |
+| Nathan Batista Santos | 222006285 | @Nathan-bs |
 | loc |  | @loc |
 
 > Este relatório é o roteiro para a defesa oral. As evidências abaixo são fatos verificáveis (hashes de commit e nomes de testes reais). Ele não substitui o domínio individual do código.
@@ -94,5 +94,5 @@ O contrato público da seção 5 do enunciado foi mantido intacto (`ContratoApiT
 | João Victor Mello da Costa Bruno | RN-05 e RN-06. Testes RED: `consideraFreteNaEscolhaDoMercado`, `arredondaCadaLinhaAntesDeSomar`, `aplicaHalfEvenAntesDeResolverEmpate`, `resultadoNaoDependeDaOrdemDosMercados`, `escolheNomeMenorMesmoQuandoMercadoVemDepois`, `arredondaOFreteEmHalfEvenAntesDeSomar`, `desempateComTresMercadosIndependeDaOrdem`, `desempateUsaCompareToSensivelAMaiusculas`, `mercadoDesqualificadoNaoVenceODesempatePeloNome`, `menorTotalVenceMesmoComNomeMaior`, `arredondaCadaLinhaEmVezDeArredondarASoma` (`c407e5d`, `4538426`). GREEN `4121027` (frete no total, HALF_EVEN por linha, desempate por nome) e REFACTOR `4958c09` (Extract Method `calcularTotal`). Alterações em `SistemaCompras.java`: `record Cotacao`, `cotarMercado()`, `fecharRodada()`, `calcularTotal()`. |
 | Ana Luiza Pfeilsticker | RN-07 (fracionamento pelo método do maior resto): `FracionamentoTest` (RED `e9d70ef`, GREEN `18176a8`, REFACTOR `9423488` — Extract Method `fracionar`/conversão de centavos). RN-08 (compra com fail-over e exceções de rodada): `CompraFailoverTest` (RED `0e06000`, GREEN `d266839`, REFACTOR `e83d685` — Extract Method `selecionarCompraComFailover`). |
 | Eric Akio Lages Nishimura | RN-12 (robustez e imutabilidade): `CaracterizacaoPersistenciaTest` — imutabilidade dos resultados e robustez do repositório (RED `cb5d7b0`, GREEN `ad19e24` e `f82de3a` — `try-with-resources`, transação e retornos imutáveis; REFACTOR `e147216`, `c09154d` — extrair transação e leitura de itens). |
-| Nathan | RN-11 (segurança e logs no repositório JDBC): `RN11SegurancaTest` — injeção de SQL e log seguro (RED `979a2c1`, GREEN `3cf2e6d` — consultas parametrizadas e validação do id na busca; REFACTOR `ba8e495`, `f085aa1` — extrair constantes/métodos e `PreparedStatement` no esquema). |
+| Nathan Batista Santos | RN-11 (segurança e logs no repositório JDBC): `RN11SegurancaTest` — injeção de SQL e log seguro (RED `979a2c1`, GREEN `3cf2e6d` — consultas parametrizadas e validação do id na busca; REFACTOR `ba8e495`, `f085aa1` — extrair constantes/métodos e `PreparedStatement` no esquema). |
 | loc | RN-10 (encerramento da rodada e falhas de persistência): dublê de repositório que falha (`fcdf773`), `IllegalStateException` sem listas (`b934268`), comportamento de encerramento e salvamento tolerante a falha, exceção única (`3eb992d`, `38994b9`, `5666878`, `3e26923`, `acf6307`, `b1d5c9a`, `5922fba`). |
