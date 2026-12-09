@@ -86,3 +86,7 @@ cd trabalhoPratico
 ## Origem
 
 Importado de [andrelanna/fga0242 — trabalhoPratico](https://github.com/andrelanna/fga0242/tree/master/trabalhoPratico) (commit `fe41702`). O enunciado em `trabalhoPratico/README.md` foi preservado sem alterações.
+
+## Apresentacao
+
+A apresentacao está disponivel [aqui](https://youtu.be/SY_aVlj5mlY)
